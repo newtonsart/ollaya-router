@@ -13,6 +13,7 @@ function shadowText(r){
   if(r.recommendation_status==='pending')return 'Shadow: calculating…';
   if(r.recommendation_status==='busy')return 'Shadow: classifier busy';
   if(r.recommendation_status==='unavailable')return 'Shadow: classifier unavailable';
+  if(r.recommendation_status==='benchmark_unavailable')return 'Shadow: benchmarks unavailable';
   if(r.recommendation_status==='catalog_unavailable')return 'Shadow: model inventory unavailable';
   return 'Shadow: no recommendation';
 }

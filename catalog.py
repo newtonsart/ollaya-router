@@ -121,7 +121,7 @@ def normalize_inventory(payload,cfg,describe):
                 inp,out=number(meta.get("input_price")),number(meta.get("output_price"))
                 if billing=="metered" and (inp is None or out is None): billing="unknown"
                 if billing not in ("included","free","local","metered","unknown"): billing="unknown"
-                candidate.update(efforts=efforts,native_efforts=native_efforts,effort_source=effort_source,billing=billing,
+                candidate.update(native_tools=tools,native_context=ctx,efforts=efforts,native_efforts=native_efforts,effort_source=effort_source,billing=billing,
                                  input_price=inp if billing=="metered" else None,output_price=out if billing=="metered" else None,
                                  quota=None if mid in free else model_quota,quota_scope=model_scope,
                                  usage_multiplier=number((row.get("usage_multipliers") or {}).get(mid)))

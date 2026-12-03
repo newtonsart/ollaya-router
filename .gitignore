@@ -13,3 +13,5 @@ models/
 *.safetensors
 *.part
 .DS_Store
+benchmark-cache.json
+.bench-*

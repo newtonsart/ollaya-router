@@ -27,6 +27,7 @@ class RouterTest(unittest.TestCase):
         self.cfg = json.loads((ROOT / "router.defaults.json").read_text())
         self.cfg["mode"] = "shadow"
         self.cfg["discover_models"] = False
+        self.cfg["benchmark_routing"] = False
         plugin.TURNS.clear()
         self.inline = patch.object(plugin, "start_shadow", side_effect=lambda k,t,h: plugin.finish_shadow(k,t,h))
         self.inline.start()

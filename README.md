@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.5.1).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.6.0).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -52,9 +52,19 @@ Defaults: `router.defaults.json`. Runtime settings: `plugin-data/ollaya-router/r
 
 Sample model capability ranks and supported efforts are provisional policy inputs, not measured benchmarks or proof of account access. All combinations start unverified. Auto is blocked until the selected decision model and an LLM/effort pair are verified. It also abstains on ambiguous or conflicting intent signals. Critical consequences of error alone do not justify the highest model rank: the critical classification must be confident and corroborated by demanding reasoning, complex tools or long context. Otherwise Shadow uses a tentative recommendation with the high-precision rank and Auto abstains. Shadow may display tentative suggestions. Never mark pairs verified without testing account access and compatibility. Missing/exhausted quota preserves Hermes's existing route. Cross-provider recommendations are supported in Shadow; automatic cross-provider switching is NOT supported. Shared-account quotas are not per-model budgets. Antigravity DirectSDK uses its discovered reasoning efforts and native usage snapshot; Gemini and Claude/GPT pools are ranked separately by their tightest available window. No direct OAuth credential access. A multi-account pool is never represented by a fabricated provider-wide percentage.
 
+### Benchmark-weighted Shadow routing
+
+Enabled by default when model discovery is enabled (`benchmark_routing: true`). The classifier remains local: its task and reasoning predictions produce a requirement vector. A daily, cached download from [LLMBenchmark.ai](https://llmbenchmark.ai) (CC BY 4.0, [API and attribution](https://llmbenchmark.ai/api)) supplies observed model measurements. No prompts, account data or model IDs are sent to that service. The cache is local, not bundled; a failed refresh may reuse a snapshot fetched within seven days. The source aggregates public boards whose own terms still apply.
+
+The policy computes Q = sum(requirement * measured capability) / sum(requirement), on the same benchmark panel for eligible contenders. It uses LiveBench, CursorBench, Epoch AI, BFCL, Toolathlon, Artificial Analysis long-context and Arena text/writing measurements; Arena Elo is converted to an expected score against the cohort median. Requires a measured primary task and at least 65% requirement coverage. Unmatched model identities and missing data are not scored as zero. Technical tool/context and supported effort requirements use Hermes metadata, not manual model preferences.
+
+The model-level scores may reflect best observed settings or an unlabelled configuration; they are not scores for the requested thinking level. Effort-specific measurements are compared within a model only when the minimum feasible effort and alternatives share an observed benchmark panel. Otherwise the classifier's minimum effort is used. All recommendations are tentative. Near-best quality tolerance (12/6/2.5 percentage points for simple/routine/hard tasks) and cost/effort/quota tie-breaks are explicit policy heuristics, not calibrated probabilities of success. Public output list price is a resource proxy for simple tasks, not the actual subscription cost. No new metered route is selected in Auto. The old manually configured, separately verified Auto gate is unchanged.
+
+Run `/router benchmarks` or `/router benchmarks refresh` to inspect or refresh the source. Set `benchmark_routing: false` for the previous Shadow policy. If the source is unavailable or evidence insufficient, Shadow abstains rather than inventing scores. The matching and thresholds require broader calibration.
+
 ### Dynamic model inventory (experimental)
 
-Shadow reads the same profile-scoped inventory as the Hermes model picker, refreshed on demand and cached for 90 seconds. Models absent from the selectable inventory, blocked by account/model limits or unavailable entitlements are excluded. Configured model priors in `models` override capability ranks only for matching selectable routes; new models receive conservative, tentative priors from known tools, context and reasoning metadata. Unknown capabilities or effort levels are not proof of support. A provider may clamp the requested effort downstream.
+Shadow reads the same profile-scoped inventory as the Hermes model picker, refreshed on demand and cached for 90 seconds. Models absent from the selectable inventory, blocked by account/model limits or unavailable entitlements are excluded. The legacy policy uses configured model priors for matching routes; benchmark routing ignores these quality ranks and uses observed evidence. Unknown capabilities or effort levels are not proof of support. A provider may clamp the requested effort downstream.
 
 Known subscription-included/free/local routes are preferred to additional metered charges; known tariffs and quota pressure inform selection. Tariffs are catalog USD per million input/output tokens, not forecasts of the actual request bill. Unknown prices are not zero, and unavailable usage is not infinite quota. Cross-provider or metadata-only suggestions remain tentative. No provider login, model switch or inference is performed just to rank models.
 

@@ -107,5 +107,6 @@
   ],
   "decision_model": "laya:multilingual",
   "verified_decision_models": [],
-  "discover_models": true
+  "discover_models": true,
+  "benchmark_routing": true
 }

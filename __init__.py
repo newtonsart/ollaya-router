@@ -5,6 +5,8 @@ from contextvars import copy_context
 from pathlib import Path
 from .policy import choose, choose_catalog
 from .catalog import get_catalog
+from .evidence import load as load_evidence
+from .benchmark_policy import choose_benchmark
 from .worker import classify
 from .ui_state import store_latest, update_latest, auto_ready, runtime_ready, config, set_mode, set_decision_model, data_dir
 from .ollaya_client import models
@@ -121,8 +123,12 @@ def finish_shadow(k,turn,history):
                         hint={}
                         if any(m["provider"]=="openai-codex" and m.get("quota_scope")=="unknown" for m in catalog["models"]):
                             hint["openai-codex"]=quota_remaining("openai-codex")
-                        decision=choose_catalog(result["answers"],cfg,catalog,turn.get("current_provider"),hint)
-                        status="ready" if decision else "no_route"
+                        if cfg.get("benchmark_routing",True):
+                            evidence=load_evidence()
+                            decision=choose_benchmark(result["answers"],cfg,catalog,evidence,hint)
+                        else:
+                            decision=choose_catalog(result["answers"],cfg,catalog,turn.get("current_provider"),hint)
+                        status="ready" if decision else ("benchmark_unavailable" if cfg.get("benchmark_routing",True) and evidence is None else "no_route")
                 else:
                     efforts={m["id"]:m.get("efforts",[]) for m in cfg["models"]}
                     decision=choose(result["answers"],cfg,cfg["provider"],"",lambda model:efforts.get(model,[]),
@@ -150,7 +156,7 @@ def recommendation(decision):
     if not decision: return None
     rec={"model":decision["model"],"effort":decision["effort"],
          "verified":decision["verified_model"],"confidence":decision["confidence"]}
-    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source") if k in decision})
+    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source","benchmark_score","benchmark_coverage","benchmark_date","benchmark_source","benchmark_metrics","effort_evidence") if k in decision})
     return rec
 
 def notify(session_id):
@@ -264,6 +270,10 @@ def post_llm_call(**kw):
 def router_command(raw_args):
     raw=raw_args.strip()
     value=raw.lower()
+    if value in ("benchmarks","benchmarks refresh"):
+        data=load_evidence(force=value.endswith("refresh"))
+        if not data: return "Benchmark data unavailable"
+        return f'LLMBenchmark.ai (CC BY 4.0): {len(data["profiles"])} model profiles, data {data["generated_at"]}'
     if value=="catalog" or value.startswith("catalog "):
         cfg=config()
         if not cfg.get("discover_models",True):
@@ -292,7 +302,7 @@ def router_command(raw_args):
         return "Ollaya: "+{"off":"Manual","shadow":"Shadow","auto":"Auto"}[cfg["mode"]]+(" (ready)" if runtime_ready(cfg) else " (local model setup required)")
     modes={"manual":"off","off":"off","shadow":"shadow","auto":"auto"}
     if value not in modes:
-        return "Usage: /router [status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]]"
+        return "Usage: /router [status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]|benchmarks [refresh]]"
     try:
         cfg=set_mode(modes[value])
         return "Ollaya: "+{"off":"Manual","shadow":"Shadow","auto":"Auto"}[cfg["mode"]]+(" (next turn)" if runtime_ready(cfg) else " (local model setup required)")
@@ -306,4 +316,4 @@ def register(ctx):
     ctx.register_middleware("llm_request",llm_request)
     ctx.register_hook("post_api_request",post_api_request)
     ctx.register_hook("post_llm_call",post_llm_call)
-    ctx.register_command("router",router_command,description="Select Ollaya routing mode",args_hint="[status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]]")
+    ctx.register_command("router",router_command,description="Select Ollaya routing mode",args_hint="[status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]|benchmarks [refresh]]")
