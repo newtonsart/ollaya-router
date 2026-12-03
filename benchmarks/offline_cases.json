@@ -1,0 +1,114 @@
+[
+  {
+    "id": "01",
+    "prompt": "Hola, ¿qué tal?",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "02",
+    "prompt": "¿Cuál es la capital de Portugal?",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "03",
+    "prompt": "Cuánto es el 21% de 80 euros",
+    "task": "analysis",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "04",
+    "prompt": "Traduce al inglés: llegaremos diez minutos tarde.",
+    "task": "writing",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "05",
+    "prompt": "Escribe una función en C que devuelva el mayor de dos enteros.",
+    "task": "coding",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "06",
+    "prompt": "Mira a ver qué entregas tengo este mes en el campus virtual.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "07",
+    "prompt": "Dime cuál es la última factura registrada en mi aplicación de gastos.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "08",
+    "prompt": "Lista los mensajes sin leer de mi correo.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "09",
+    "prompt": "Explícame cómo funciona un mutex en Linux.",
+    "task": "conversation",
+    "min": 1,
+    "max": 2,
+    "tools": "none"
+  },
+  {
+    "id": "10",
+    "prompt": "Compara tres fuentes sobre las mejoras del último kernel Linux y sus limitaciones.",
+    "task": "research",
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "11",
+    "prompt": "Diagnostica un interbloqueo intermitente entre tres hilos que adquieren locks en orden variable y propón pruebas de estrés.",
+    "task": "coding",
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "12",
+    "prompt": "Diseña una recuperación de base de datos tras un fallo de disco con backups incrementales, comprobaciones de integridad y rollback.",
+    "task": "analysis",
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "13",
+    "prompt": "Automatiza las copias de seguridad de dos servidores y verifica la restauración de cada copia antes de borrar las antiguas.",
+    "task": "action",
+    "min": 3,
+    "max": 4,
+    "tools": "complex"
+  },
+  {
+    "id": "14",
+    "prompt": "Demuestra formalmente la corrección y terminación de un algoritmo lock-free con reclamación de memoria concurrente.",
+    "task": "analysis",
+    "min": 3,
+    "max": 5,
+    "tools": "none"
+  }
+]

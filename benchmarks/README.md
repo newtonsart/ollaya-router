@@ -77,3 +77,30 @@ underestimated across the splits. The fixture is small and not evidence
 that the selected model solves each task. Decima Small supports shorter
 context than Laya; truncated input must be rejected, not routed blindly.
 Do not promote this experiment to Auto. Keep a fresh holdout for future tuning.
+
+
+## Offline end-to-end recommendation evaluation
+
+`evaluate_routes.py` exercises the classifier and current benchmark policy, not the
+selected LLM. It uses two existing JSON cache files, a synthetic 13-model inventory
+with assumed tool/context support, and simulated equal quotas (80% each), plus
+three scarcity scenarios. It never queries provider inventory, account usage,
+benchmark websites or an inference endpoint other than the local Ollaya API.
+The reference task labels and difficulty intervals are engineering judgments.
+
+```bash
+python3 benchmarks/evaluate_routes.py --cache-dir ~/.hermes/plugin-data/ollaya-router --output /tmp/offline-routes.jsonl
+# Replay classifications without even invoking Ollaya:
+python3 benchmarks/evaluate_routes.py --cache-dir ~/.hermes/plugin-data/ollaya-router --input /tmp/offline-routes.jsonl --output /tmp/replay-routes.jsonl
+```
+
+December 3, 2026: 14 synthetic requests, Decima Small with complexity-v1 and
+policy 0.7.3. Eight exact task-label matches and ten difficulty values in the
+reference range. Median local classification latency was 1144 ms. Of eight
+simple requests, seven received Low and one Medium. Model selection was still
+often too expensive: two simple requests (translation and trivial C code)
+selected Gemini Neon Low; the manually labelled arithmetic case did too.
+No real answer was generated or evaluated. Codex-exhausted scenarios never
+selected Codex. Changing the simulated quota from 80% to 10% changed seven
+routes for Codex and five for the shared Gemini pool. These are policy
+observations, not measured success or real subscription cost.
