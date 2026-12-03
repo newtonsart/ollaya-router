@@ -4,7 +4,8 @@ import sys
 import unittest
 import json
 import tempfile
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from types import SimpleNamespace, ModuleType
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location("catalog_test_plugin",ROOT/"__init__.py",submodule_search_locations=[str(ROOT)])
@@ -122,5 +123,66 @@ class CatalogTest(unittest.TestCase):
         catalog=normalize_inventory(p,self.cfg,lambda row,mid:{})
         self.assertIsNone(choose_catalog(answers(reasoning="high",intent="problem",task="coding",context="long"),self.cfg,catalog))
         self.assertEqual(choose_catalog(answers(),self.cfg,catalog)["model"],"unknown")
+
+    def test_antigravity_quota_uses_strictest_window_per_pool(self):
+        def w(label,used):
+            return SimpleNamespace(label=label,used_percent=used)
+        snapshot=SimpleNamespace(available=True,windows=[
+            w("Gemini (Weekly)",6),w("Gemini (5h)",23),
+            w("Claude/GPT (Weekly)",0),w("Claude/GPT (5h)",0),
+            w("Gemini 4 Argon (Weekly)",80),w("Unknown (Weekly)",None)])
+        pools=adapter.antigravity_windows(snapshot)
+        self.assertEqual(pools,{"gemini":77,"claude/gpt":100,"gemini 4 argon":20})
+        self.assertEqual(adapter.antigravity_group("gemini-4-neon",pools),"gemini")
+        self.assertEqual(adapter.antigravity_group("gemini-pro-orchestrator-argon",pools),"gemini")
+        self.assertEqual(adapter.antigravity_group("gemini-4-argon",pools),"gemini 4 argon")
+        self.assertEqual(adapter.antigravity_group("claude-sonnet-5-5",pools),"claude/gpt")
+        self.assertIsNone(adapter.antigravity_group("unknown-model",pools))
+        self.assertEqual(adapter.antigravity_windows(None),{})
+
+    def test_antigravity_exhaustion_does_not_block_other_group(self):
+        provider=adapter.ANTIGRAVITY
+        payload={"providers":[row(provider,["gemini-4-neon","claude-sonnet-5-5"],
+             usage={"windows":[{"scope":"account","used_percent":100}]})]}
+        def metadata(row,mid):
+            return {**describe(row,mid),"billing":"included",
+                    "quota":0 if mid.startswith("gemini-") else 100,
+                    "quota_scope":"group:gemini" if mid.startswith("gemini-") else "group:claude/gpt"}
+        result=normalize_inventory(payload,self.cfg,metadata)
+        self.assertEqual([(m["id"],m["quota"]) for m in result["models"]],[("claude-sonnet-5-5",100)])
+
+    def test_antigravity_discovery_warms_efforts_and_overrides_generic_metadata(self):
+        provider=adapter.ANTIGRAVITY
+        ids=["gemini-4-neon","claude-sonnet-5-5"]
+        profile=Mock()
+        profile.discover_models.return_value=[{"id":mid} for mid in ids]
+        def efforts(mid):
+            self.assertTrue(profile.discover_models.called)
+            return ("low","medium","high","xhigh") if mid==ids[0] else ("low","medium","high")
+        profile.supported_reasoning_efforts.side_effect=efforts
+        snap=SimpleNamespace(available=True,windows=[
+            SimpleNamespace(label="Gemini (5h)",used_percent=23),
+            SimpleNamespace(label="Claude/GPT (Weekly)",used_percent=0)])
+        def module(name,**kwargs):
+            m=ModuleType(name)
+            m.__dict__.update(kwargs)
+            return m
+        modules={
+            "hermes_cli.inventory":module("hermes_cli.inventory",load_picker_context=lambda:None,
+                 build_model_options_payload=lambda *a,**k:{"providers":[row(provider,ids)]}),
+            "agent.models_dev":module("agent.models_dev",get_model_info=lambda *a,**k:SimpleNamespace(
+                reasoning=False,tool_call=True,context_window=128000)),
+            "agent.reasoning_effort":module("agent.reasoning_effort",route_supported_efforts=Mock()),
+            "providers":module("providers",get_provider_profile=lambda _:profile),
+            "hermes_cli.config":module("hermes_cli.config",load_config_readonly=lambda:{}),
+            "agent.account_usage":module("agent.account_usage",fetch_account_usage=Mock(return_value=snap)),
+        }
+        with patch.dict(sys.modules,modules):
+            models=adapter.native_inventory(self.cfg)["models"]
+        self.assertEqual([(m["id"],m["native_efforts"],m["quota"],m["billing"]) for m in models],
+            [(ids[0],["low","medium","high","xhigh"],77,"included"),
+             (ids[1],["low","medium","high"],100,"included")])
+        profile.discover_models.assert_called_once()
+        modules["agent.account_usage"].fetch_account_usage.assert_called_once_with(provider,read_only=True)
 
 if __name__=="__main__": unittest.main()

@@ -12,6 +12,7 @@ LOG=logging.getLogger(__name__)
 CACHE=OrderedDict()
 LOCK=threading.Lock()
 TTL=90
+ANTIGRAVITY="antigravity-subscription-directsdk"
 
 def number(value):
     if isinstance(value,bool): return None
@@ -45,6 +46,26 @@ def account_quota(row):
             if n is not None and n<=1: remaining.append(100*n)
     return (min(remaining),"account") if remaining else (None,"unknown")
 
+def antigravity_group(mid, windows):
+    # DirectSDK reports named pools, not a single account-wide allowance.
+    # An explicitly separate model pool takes precedence over the shared one.
+    if mid.startswith("gemini-4-argon") and "gemini 4 argon" in windows:
+        return "gemini 4 argon"
+    if mid.startswith("gemini-"): return "gemini"
+    if mid.startswith(("claude-","gpt-oss-")): return "claude/gpt"
+    return None
+
+def antigravity_windows(snapshot):
+    pools={}
+    if not snapshot or not snapshot.available: return pools
+    for w in snapshot.windows:
+        group,sep,window=w.label.rpartition(" (")
+        used=number(w.used_percent)
+        if sep and window.endswith(")") and used is not None and used<=100:
+            key=group.strip().lower()
+            pools.setdefault(key,[]).append(100-used)
+    return {k:min(v) for k,v in pools.items()}
+
 def normalize_inventory(payload,cfg,describe):
     """Use the same selectable provider/model identities shown by Hermes itself."""
     overrides={(m["provider"],m["id"]):m for m in cfg.get("models",[]) if "provider" in m and "id" in m}
@@ -59,7 +80,7 @@ def normalize_inventory(payload,cfg,describe):
         blocked=set(row.get("unavailable_models") or [])
         limit=row.get("limit") or {}
         if limit.get("scope")=="models": blocked.update(limit.get("models") or {})
-        quota,scope=account_quota(row)
+        quota,scope=account_quota(row) if provider!=ANTIGRAVITY else (None,"unknown")
         free=set(row.get("usage_free_models") or [])
         if row.get("authenticated") is True and limit.get("scope")!="account" and not row.get("free_tier_pending"):
             for mid in ids:
@@ -68,6 +89,11 @@ def normalize_inventory(payload,cfg,describe):
                 seen.add(identity)
                 try: meta=describe(row,mid) or {}
                 except Exception: meta={}
+                model_quota,model_scope=quota,scope
+                if provider==ANTIGRAVITY:
+                    model_quota=meta.get("quota")
+                    model_scope=meta.get("quota_scope","unknown")
+                    if model_quota==0 and mid not in free: continue
                 override=overrides.get(identity)
                 # Capabilities are known features, not comparative answer-quality measurements.
                 tools=2 if meta.get("tools") is True else 0
@@ -97,7 +123,7 @@ def normalize_inventory(payload,cfg,describe):
                 if billing not in ("included","free","local","metered","unknown"): billing="unknown"
                 candidate.update(efforts=efforts,native_efforts=native_efforts,effort_source=effort_source,billing=billing,
                                  input_price=inp if billing=="metered" else None,output_price=out if billing=="metered" else None,
-                                 quota=None if mid in free else quota,quota_scope=scope,
+                                 quota=None if mid in free else model_quota,quota_scope=model_scope,
                                  usage_multiplier=number((row.get("usage_multipliers") or {}).get(mid)))
                 result["models"].append(candidate)
                 available+=1
@@ -116,6 +142,22 @@ def native_inventory(cfg):
     payload=build_model_options_payload(picker,explicit_only=False,include_unconfigured=False)
     metadata_config=load_config_readonly()
     profiles={}
+    native_ids=set()
+    pools={}
+    # The picker's persistent model list can be warm while DirectSDK's
+    # process-local effort cache is cold. Probe once per inventory refresh.
+    if any(row.get("slug")==ANTIGRAVITY and row.get("authenticated") is True
+           for row in payload.get("providers",[])):
+        try:
+            profile=get_provider_profile(ANTIGRAVITY)
+            profiles[ANTIGRAVITY]=profile
+            if profile:
+                discovered=profile.discover_models() or []
+                native_ids={r["id"] for r in discovered if isinstance(r,dict) and r.get("id")}
+                from agent.account_usage import fetch_account_usage
+                pools=antigravity_windows(fetch_account_usage(ANTIGRAVITY,read_only=True))
+        except Exception as exc:
+            LOG.debug("Antigravity metadata unavailable (%s)",type(exc).__name__)
     def describe(row,mid):
         provider=row["slug"]
         if provider not in profiles: profiles[provider]=get_provider_profile(provider)
@@ -125,7 +167,13 @@ def native_inventory(cfg):
         reasoning=info.reasoning if info else None
         if picker_caps.get("reasoning") is False: reasoning=False
         declared=profile.supported_reasoning_efforts(mid) if profile else None
-        if reasoning is False or declared==():
+        if provider==ANTIGRAVITY and mid in native_ids and declared:
+            # Provider's observed capability wins over generic metadata.
+            reasoning=True
+            efforts=list(declared); source="declared"
+        elif provider==ANTIGRAVITY and mid not in native_ids:
+            efforts=["none"]; source="unknown"
+        elif reasoning is False or declared==():
             efforts=["none"]; source="none"
         elif declared:
             efforts=list(declared); source="declared"
@@ -136,7 +184,7 @@ def native_inventory(cfg):
         else:
             efforts=["none"]; source="unknown"
         billing="unknown"; inp=out=None
-        if provider=="openai-codex" or mid in (row.get("plan_usage") or {}).get("subscription_model_ids",[]):
+        if provider==ANTIGRAVITY or provider=="openai-codex" or mid in (row.get("plan_usage") or {}).get("subscription_model_ids",[]):
             billing="included"
         elif row.get("source")=="local-runtime":
             billing="local"
@@ -153,7 +201,9 @@ def native_inventory(cfg):
                 # fields must be positive: a missing value is indistinguishable from 0.
                 inp,out=number(info.cost_input),number(info.cost_output)
                 if inp and out: billing="metered"
-        return {"tools":info.tool_call if info else None,"reasoning":reasoning,
+        group=antigravity_group(mid,pools) if provider==ANTIGRAVITY else None
+        return {"quota":pools.get(group),"quota_scope":"group:"+group if group in pools else "unknown",
+                "tools":info.tool_call if info else None,"reasoning":reasoning,
                 "context_window":info.context_window if info else None,
                 "efforts":efforts,"effort_source":source,"billing":billing,"input_price":inp,"output_price":out}
     return normalize_inventory(payload,cfg,describe)

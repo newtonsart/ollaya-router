@@ -276,7 +276,7 @@ def router_command(raw_args):
             if not rows: return "No selectable models for "+provider
             return "Ollaya model inventory — "+provider+"\n"+"\n".join(
                 f'{m["id"]}: {", ".join(m["native_efforts"])} ({m["effort_source"]}); {m["billing"]}; quota '+(
-                    f'{m["quota"]:.0f}% left' if m["quota"] is not None else "unknown") for m in rows[:50])
+                    f'{m["quota"]:.2f}% left' if m["quota"] is not None else "unknown") + (f' ({m["quota_scope"][6:]} pool)' if m.get("quota_scope","").startswith("group:") else "") for m in rows[:50])
         return "Hermes model inventory (selectable/listed): "+("; ".join(
             f'{p["provider"]}: {p["available"]}/{p["listed"]}' for p in snapshot["providers"]) or "(none)")
     if value=="models":
