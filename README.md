@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.7.2).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.7.3).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -44,7 +44,7 @@ Start a chat and run `/router shadow`. Installation starts in Manual. If setup i
 
 Use `/router catalog` to inspect the selectable/listed LLM counts by provider, or `/router catalog PROVIDER` for discovered model details. Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
 
-For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the last turn's actual model and effort alongside the Shadow suggestion (or its pending/unavailable status). Shadow starts exactly one classification per user turn, not per tool call. It does not reroute the running task. The status bar explicitly labels the completed turn; a late result only updates that same turn, and the UI polls its stored state while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
+For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows only the last completed turn's Shadow recommendation and effort (or its pending/unavailable status). Provider and tentative confidence remain available in the tooltip; actual-route metadata remains stored locally. Shadow starts exactly one classification per user turn, not per tool call. It does not reroute the running task. Subagents are excluded by parent-session or subagent-platform metadata. A late result only updates that same completed turn, and the UI polls its stored state while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
 
 ## Configuration and limitations
 

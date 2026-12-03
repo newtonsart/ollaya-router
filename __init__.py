@@ -28,7 +28,7 @@ def pre_llm_call(**kw):
         cfg=config()
         k=key(kw)
         msg=kw.get("user_message")
-        if cfg["mode"]=="off" or not k or kw.get("parent_session_id"): return
+        if cfg["mode"]=="off" or not k or kw.get("parent_session_id") or kw.get("platform")=="subagent": return
         if not isinstance(msg,str) or not msg.strip(): return
         if cfg["mode"]=="auto" and not auto_ready(cfg): return
         with LOCK:

@@ -386,5 +386,36 @@ class RouterTest(unittest.TestCase):
             store.assert_called_once()
             self.assertEqual(store.call_args.args[1]["actual"]["model"],"manual")
 
+    def test_subagent_cannot_classify_or_replace_parent_shadow(self):
+        parent=dict(session_id="parent",turn_id="parent-turn")
+        child=dict(session_id="child",turn_id="child-turn")
+        with patch.object(plugin,"config",return_value=self.cfg), \
+             patch.object(plugin,"runtime_ready",return_value=True), \
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify, \
+             patch.object(plugin,"store_latest") as store:
+            plugin.pre_llm_call(**parent,user_message="Look up records",platform="local")
+            # Native child, child with missing lineage, and child sharing parent session ID.
+            for key,extra in ((child,{"parent_session_id":"parent"}),
+                              (child,{"platform":"subagent"}),
+                              (dict(session_id="parent",turn_id="other"),{"platform":"subagent"})):
+                plugin.pre_llm_call(**key,user_message="Internal delegated task",**extra)
+                kw=dict(**key,provider="openai-codex",model="child-model",
+                        request={"model":"child-model"},api_request_id="child")
+                self.assertIsNone(plugin.llm_request(**kw))
+                plugin.post_api_request(**kw,response_model="child-model")
+                plugin.post_llm_call(**key)
+            self.assertEqual(classify.call_count,1)
+            store.assert_not_called()
+            self.assertEqual(set(plugin.TURNS),{("parent","parent-turn")})
+            kw=dict(**parent,provider="openai-codex",model="manual",
+                    request={"model":"manual"},api_request_id="parent")
+            self.assertIsNone(plugin.llm_request(**kw))
+            plugin.post_api_request(**kw,response_model="manual")
+            plugin.post_llm_call(**parent)
+            store.assert_called_once()
+            self.assertEqual(store.call_args.args[0],"parent")
+            self.assertEqual(store.call_args.args[1]["actual"]["model"],"manual")
+
+
 if __name__ == "__main__":
     unittest.main()

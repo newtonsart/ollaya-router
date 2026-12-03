@@ -47,13 +47,11 @@ function visible(node) {
 const actual={model:"gpt-6-luna",effort:"medium",provider:"openai-codex",confirmed:true};
 const recommended={model:"gpt-6.2-sol",effort:"high",confidence:"tentative",verified:false};
 
-test("Shadow exposes actual and recommended model/effort visibly, not only in a tooltip",async()=>{
+test("Shadow shows only the recommended model and effort",async()=>{
   const slots=await load({mode:"shadow",actual,recommended});
   const text=visible(slots.get("last-route").render());
-  assert.match(text,/gpt-6-luna.*medium/);
-  assert.match(text,/gpt-6\.2-sol.*high/);
-  assert.match(text,/tentative/i);
-  assert.match(text,/Last turn/);
+  assert.equal(text,"Shadow: gpt-6.2-sol · high");
+  assert.doesNotMatch(text,/Used:|Requested:|Last turn|tentative|gpt-6-luna/i);
 });
 test("Shadow explicitly displays a missing recommendation",async()=>{
   const slots=await load({mode:"shadow",actual,recommended:null});
@@ -70,7 +68,8 @@ test("One routing control groups mode with decision model and model menu marks t
   assert.ok(contribution);
   const row=contribution.data.decorate({provider:"openai-codex",model:"gpt-6.2-sol",label:"Sol"});
   assert.match(row.badge,/high/);
-  assert.match(row.badge,/Last turn/);
+  assert.equal(row.badge,"Shadow: high");
+  assert.doesNotMatch(contents,/Last turn:|Used:|gpt-6-luna/);
   assert.equal(contribution.data.decorate({provider:"other",model:"gpt-6.2-sol",label:"Sol"}),null);
 });
 
@@ -87,11 +86,16 @@ test("A pending recommendation refreshes until ready even without an event",asyn
   assert.match(visible(slots.get("last-route").render()),/gpt-6\.2-sol.*high/);
 });
 
-test("Cross-provider suggestion is named and marked on the correct provider row",async()=>{
+test("Cross-provider suggestion remains concise and marks the correct provider row",async()=>{
   const rec={model:"gemini-flash",provider:"gemini",effort:"high",confidence:"tentative"};
   const slots=await load({mode:"shadow",actual,recommended:rec,recommendation_status:"ready"});
-  assert.match(visible(slots.get("last-route").render()),/gemini.*gemini-flash.*high/);
+  assert.equal(visible(slots.get("last-route").render()),"Shadow: gemini-flash · high");
   const c=[...slots.values()].find(c=>c.area==="modelMenu.row");
   assert.ok(c.data.decorate({provider:"gemini",model:"gemini-flash",label:"Flash"}));
   assert.equal(c.data.decorate({provider:"openai-codex",model:"gemini-flash",label:"Flash"}),null);
+});
+
+test("Shadow does not require actual model metadata to display a recommendation",async()=>{
+  const slots=await load({mode:"shadow",recommended,recommendation_status:"ready"});
+  assert.equal(visible(slots.get("last-route").render()),"Shadow: gpt-6.2-sol · high");
 });
