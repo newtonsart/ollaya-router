@@ -113,7 +113,8 @@ def finish_shadow(k,turn,history):
     status="unavailable"
     try:
         if runtime_ready(cfg):
-            result=classify(history,cfg["decision_model"],timeout=SHADOW_TIMEOUT)
+            rubric=cfg.get("benchmark_rubric","legacy") if cfg.get("discover_models",True) and cfg.get("benchmark_routing",True) else "legacy"
+            result=classify(history,cfg["decision_model"],timeout=SHADOW_TIMEOUT,rubric=rubric)
             if result is not None:
                 if cfg.get("discover_models",True):
                     catalog=get_catalog(cfg)

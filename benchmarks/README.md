@@ -32,3 +32,48 @@ The intent gate uses the existing 0.65 confidence threshold, a tentative problem
 ## Model-rank guard (0.4.3)
 
 The existing precision classifier is retained. Critical precision alone now needs corroborating difficulty evidence before selecting the critical-capability model rank. Ambiguous critical classifications produce tentative Shadow suggestions and never automatically downgrade the current route. Reapplying the policy to stored historical classifications left the reasoning effort unchanged; the evaluation does not measure answer quality or establish a validated model ranking.
+
+
+## Joint-routing classifier experiment (0.7.1)
+
+A separate 16-case synthetic Spanish/English fixture includes ordinary external
+lookups, writing, programming, analysis and hard technical problems. Eight
+development cases were used to compare question rubrics; the eight holdout
+cases were evaluated after the candidate rubric was fixed. These labels
+describe intrinsic task difficulty, **not** a required model thinking level,
+and are engineering judgments, not measured success probabilities.
+
+```bash
+python3 benchmarks/evaluate_joint.py --model laya:multilingual-int8 --split dev --output /tmp/laya-dev.jsonl
+python3 benchmarks/evaluate_joint.py --model decima:small --rubric complexity-v1 --split holdout --output /tmp/decima-holdout.jsonl
+```
+
+Measured on an Intel N100, CPU only, December 3, 2026:
+
+| Classifier / rubric | Dev difficulty in range | Holdout difficulty in range | Dev task | Holdout task |
+|---|---:|---:|---:|---:|
+| Laya multilingual INT8 / legacy | 6/8 | 4/8 | 3/8 | 5/8 |
+| Decima Small / legacy | 4/8 | not evaluated | 7/8 | not evaluated |
+| Decima Small / complexity-v1 | 7/8 | 5/8 | 7/8 | 5/8 |
+
+The candidate had 2 overestimates and 1 underestimate on the holdout,
+and 4/8 exact tool labels (before the logical minimum of one external
+tool for research/action in routing). Holdout median raw classifier latency
+was about 1.13 s versus 1.84 s for Laya. The development candidate run
+did not record latency. Ordinal-head experiments on the development split
+underestimated hard tasks and were not selected.
+
+The optional `benchmark_rubric: "complexity-v1"` asks five questions,
+including four levels of intrinsic difficulty instead of six model-effort
+labels plus intent. Tool requirements remain distinct from difficulty.
+The rubric is used only in benchmark-based Shadow. Legacy Shadow and
+verified Auto still use the original seven questions. No model-specific
+ranking overrides, training, or online LLM inference are involved.
+
+The improvement is limited: 12/16 correct difficulty ranges versus 10/16,
+12/16 accepted primary task labels versus 8/16. One simple coding holdout
+was still classified exceptional, and two hard design cases were
+underestimated across the splits. The fixture is small and not evidence
+that the selected model solves each task. Decima Small supports shorter
+context than Laya; truncated input must be rejected, not routed blindly.
+Do not promote this experiment to Auto. Keep a fresh holdout for future tuning.

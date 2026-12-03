@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.7.0).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.7.1).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -61,6 +61,18 @@ The policy computes Q = sum(requirement * measured capability) / sum(requirement
 Among candidates within 12/6/2.5 percentage points of the best comparable quality score (simple/moderate/hard), minimize estimated resource cost. The policy prefers included/free/local routes before additional billed charges. Within a billing band, known quota scarcity scales estimated cost by 100 / remaining percentage. Public prices are resource proxies for included subscriptions, not actual marginal charges. Comparable measured output-token consumption from the same benchmark suite is used where the entire shortlist has it; otherwise paired same-suite token ratios estimate relative effort cost, with documented ordinal factors as a last resort. No actual subscription burn rate or renewal pace is assumed. The quality band, coverage thresholds and cost proxies are provisional, not calibrated success probabilities. Recommendations remain tentative; exact effort and model-level proxies are distinguished in recorded metadata. The old separately verified same-provider Auto gate remains unchanged.
 
 Run `/router benchmarks` or `/router benchmarks refresh` to inspect or refresh both feeds. Set `benchmark_routing: false` for the previous manually weighted Shadow policy. If neither source or the required evidence is available, Shadow abstains rather than inventing scores.
+
+### Optional complexity rubric (experimental)
+
+Set `benchmark_rubric: "complexity-v1"` in the profile's router.json to use
+five local classification questions, with four intrinsic difficulty levels
+instead of confusing difficulty with provider thinking labels. This affects
+benchmark-based Shadow only. The default `legacy` retains the previous
+rubric for compatibility, including for Auto. Local calibration found a
+small improvement with `decima:small`; see [the evaluation](benchmarks/README.md).
+Choose the decision model normally via `/router model NAME`.
+The alternative classifier has shorter context; truncated decisions remain
+unavailable. The experiment is not a verified automatic-routing model.
 
 ### Dynamic model inventory (experimental)
 

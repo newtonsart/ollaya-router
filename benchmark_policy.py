@@ -14,11 +14,15 @@ EFFORT_COST=(1.,1.5,2.,3.,5.,8.)
 
 def requirements(a,cfg):
     t=cfg["confidence_threshold"]
-    r,_=reasoning_requirement(a,t)
+    # Intrinsic difficulty is independent of supported thinking names.
+    direct="difficulty" in a
+    r={"simple":1,"moderate":2,"hard":3,"exceptional":5}[a["difficulty"]["value"]] if direct else reasoning_requirement(a,t)[0]
     tools=level(a,"tools",LEVELS["tools"],t)
     context=level(a,"context",LEVELS["context"],t)
     risk=level(a,"precision",LEVELS["precision"],t)
-    complexity=max(r,2 if tools==2 or risk==2 else 0)
+    complexity=r if direct else max(r,2 if tools==2 or risk==2 else 0)
+    if direct and a["task"]["value"] in ("research","action"):
+        tools=max(1,tools)
     task=TASK_DIM[a["task"]["value"]]
     w={task:1.0}
     for k,v in a["task"].get("probabilities",{}).items():

@@ -7,6 +7,7 @@ from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHand
 
 BASE = "http://127.0.0.1:11435"
 QUESTIONS = json.loads((Path(__file__).parent / "questions.json").read_text())
+COMPLEXITY_QUESTIONS = json.loads((Path(__file__).parent / "questions.complexity.json").read_text())
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -25,11 +26,12 @@ def models():
     except Exception:
         return []
 
-def normalize(result):
+def normalize(result, questions=None):
+    questions = QUESTIONS if questions is None else questions
     if result.get("state_truncated") or result.get("refusal"):
         raise ValueError("Incomplete decision")
     answers={}
-    for name,q in QUESTIONS.items():
+    for name,q in questions.items():
         a=result["answers"][name]
         if a.get("type")!="choice":
             raise ValueError("Unexpected answer type")
@@ -42,7 +44,8 @@ def normalize(result):
         answers[name]={"value":label,"confidence":probs[label],"probabilities":probs}
     return answers
 
-def decide(state, model, timeout=15):
+def decide(state, model, timeout=15, rubric="legacy"):
+    questions={"legacy":QUESTIONS,"complexity-v1":COMPLEXITY_QUESTIONS}[rubric]
     start=time.monotonic()
-    result=request("/api/decide", {"model":model,"state":state,"questions":QUESTIONS,"keep_alive":"60s"},timeout=timeout)
-    return {"answers":normalize(result),"ms":round((time.monotonic()-start)*1000)}
+    result=request("/api/decide", {"model":model,"state":state,"questions":questions,"keep_alive":"60s"},timeout=timeout)
+    return {"answers":normalize(result,questions),"ms":round((time.monotonic()-start)*1000)}

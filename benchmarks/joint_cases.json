@@ -1,0 +1,194 @@
+[
+  {
+    "id": "d01",
+    "split": "dev",
+    "prompt": "Listame las fechas de entrega de este mes del campus virtual.",
+    "tasks": [
+      "research",
+      "action"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "d02",
+    "split": "dev",
+    "prompt": "¿Cuál es mi siguiente reunión en el calendario?",
+    "tasks": [
+      "research",
+      "action"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "d03",
+    "split": "dev",
+    "prompt": "Traduce al inglés: llegaremos después de comer.",
+    "tasks": [
+      "writing"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "d04",
+    "split": "dev",
+    "prompt": "Escribe una función en C que sume dos enteros.",
+    "tasks": [
+      "coding"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "d05",
+    "split": "dev",
+    "prompt": "Compara las ventajas de un mutex y un semáforo para proteger una cola.",
+    "tasks": [
+      "analysis",
+      "coding",
+      "conversation"
+    ],
+    "min": 1,
+    "max": 2,
+    "tools": "none"
+  },
+  {
+    "id": "d06",
+    "split": "dev",
+    "prompt": "Contrasta tres fuentes sobre las causas del incremento de precios y explica las discrepancias.",
+    "tasks": [
+      "research",
+      "analysis"
+    ],
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "d07",
+    "split": "dev",
+    "prompt": "Diagnostica una carrera de datos intermitente entre tres hilos que comparten una cola y plantea pruebas de estrés.",
+    "tasks": [
+      "coding",
+      "analysis"
+    ],
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "d08",
+    "split": "dev",
+    "prompt": "Diseña una migración de base de datos sin pérdida de datos con rollback y recuperación ante fallos parciales.",
+    "tasks": [
+      "coding",
+      "analysis",
+      "action"
+    ],
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "h01",
+    "split": "holdout",
+    "prompt": "Mira qué correos sin leer tengo de esta semana.",
+    "tasks": [
+      "research",
+      "action"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "h02",
+    "split": "holdout",
+    "prompt": "Get the latest invoice total from my accounting app.",
+    "tasks": [
+      "research",
+      "action"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "h03",
+    "split": "holdout",
+    "prompt": "Resume este mensaje: El curso termina el viernes y el examen será el lunes.",
+    "tasks": [
+      "writing"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h04",
+    "split": "holdout",
+    "prompt": "Write a Python function that returns whether an integer is even.",
+    "tasks": [
+      "coding"
+    ],
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h05",
+    "split": "holdout",
+    "prompt": "Explícame cuándo elegir TCP o UDP en una aplicación de streaming.",
+    "tasks": [
+      "conversation",
+      "analysis",
+      "coding"
+    ],
+    "min": 1,
+    "max": 2,
+    "tools": "none"
+  },
+  {
+    "id": "h06",
+    "split": "holdout",
+    "prompt": "Busca las versiones actuales de tres librerías y compara su compatibilidad con Python.",
+    "tasks": [
+      "research",
+      "analysis"
+    ],
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "h07",
+    "split": "holdout",
+    "prompt": "Diagnose a race between a DMA completion interrupt and a userspace reader in a Linux driver, including memory barriers and a verification strategy.",
+    "tasks": [
+      "coding",
+      "analysis"
+    ],
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "h08",
+    "split": "holdout",
+    "prompt": "Diseña una actualización escalonada de un clúster de servicios con cambios incompatibles de esquema, restauración ante fallos parciales y comprobaciones de integridad.",
+    "tasks": [
+      "analysis",
+      "coding",
+      "action"
+    ],
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  }
+]

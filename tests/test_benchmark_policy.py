@@ -187,3 +187,25 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(dates,{"benchmark_heaven":"secondary-2"})
             self.assertTrue((Path(td)/"benchmark-cache.json").exists())
             self.assertTrue((Path(td)/"benchmark-heaven-cache.json").exists())
+
+    def test_intrinsic_difficulty_does_not_force_high_for_tools(self):
+        from benchmark_test_plugin.benchmark_policy import requirements
+        a=answer(task="research",tools="complex")
+        del a["reasoning"]
+        del a["intent"]
+        a["difficulty"]={"value":"simple","confidence":.95}
+        task,w,complexity,tools,context,tolerance=requirements(a,self.cfg)
+        self.assertEqual((task,complexity,tools,tolerance),("research",1,2,.12))
+        a["tools"]["value"]="none"
+        self.assertEqual(requirements(a,self.cfg)[3],1)
+
+    def test_optional_rubric_validates_distributions(self):
+        client=sys.modules[spec.name+".ollaya_client"]
+        q=client.COMPLEXITY_QUESTIONS
+        response={"answers":{name:{"type":"choice","choice":next(iter(item["criteria"])),
+                    "probabilities":{v:float(i==0) for i,v in enumerate(item["criteria"])}}
+                    for name,item in q.items()}}
+        normalized=client.normalize(response,q)
+        self.assertEqual(normalized["difficulty"]["value"],"simple")
+        with self.assertRaises(ValueError):
+            client.normalize({**response,"state_truncated":True},q)
