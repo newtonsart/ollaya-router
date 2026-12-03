@@ -1,0 +1,67 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const source=readFileSync(new URL("../desktop/plugin.js",import.meta.url),"utf8")
+  .replace(/^import .+$/gm,"").replace("export default {","globalThis.plugin = {");
+
+async function load(latest) {
+  const slots=new Map();
+  let pending;
+  const atom=value=>({get:()=>value});
+  const ctx={
+    register(c){slots.set(c.id,c);return ()=>slots.delete(c.id);},
+    onDispose(){}, onEvent(){},
+    setTimeout(fn){pending=fn;return ()=>{};},
+    rest:async()=>({mode:"shadow",runtime_ready:true,auto_ready:false,
+      provider:"openai-codex",decision_model:"laya:multilingual",
+      decision_models:["laya:multilingual"],latest})
+  };
+  const host={state:{gateway:atom("open"),connectionId:atom("local"),profile:atom("default"),
+    focusedSessionId:atom("s"),focusedStoredSessionId:atom("s"),
+    focusedSessionOwner:atom(null),focusedSessionProfile:atom("default")}};
+  const sandbox={host,COMPOSER_AREAS:{actions:"actions"},STATUSBAR_AREAS:{right:"status"},
+    MODEL_MENU_ROW_AREA:"modelMenu.row",Popover:"Popover",PopoverTrigger:"PopoverTrigger",PopoverContent:"PopoverContent",
+    h:(type,props,...children)=>({type,props,children}),
+    useSyncExternalStore:(_,get)=>get()};
+  runInNewContext(source,sandbox);
+  sandbox.plugin.register(ctx);
+  pending();
+  await new Promise(setImmediate);
+  return slots;
+}
+function visible(node) {
+  if (node==null || typeof node==="boolean") return "";
+  if (typeof node==="string" || typeof node==="number") return String(node);
+  if (Array.isArray(node)) return node.map(visible).join(" ");
+  if (typeof node.type==="function") return visible(node.type(node.props??{}));
+  return visible(node.children);
+}
+const actual={model:"gpt-6-luna",effort:"medium",provider:"openai-codex",confirmed:true};
+const recommended={model:"gpt-6.2-sol",effort:"high",confidence:"tentative",verified:false};
+
+test("Shadow exposes actual and recommended model/effort visibly, not only in a tooltip",async()=>{
+  const slots=await load({mode:"shadow",actual,recommended});
+  const text=visible(slots.get("last-route").render());
+  assert.match(text,/gpt-6-luna.*medium/);
+  assert.match(text,/gpt-6\.2-sol.*high/);
+  assert.match(text,/tentative/i);
+});
+test("Shadow explicitly displays a missing recommendation",async()=>{
+  const slots=await load({mode:"shadow",actual,recommended:null});
+  assert.match(visible(slots.get("last-route").render()),/no recommendation/i);
+});
+test("One routing control groups mode with decision model and model menu marks the suggestion",async()=>{
+  const slots=await load({mode:"shadow",actual,recommended});
+  const controls=[...slots.values()].filter(c=>c.area==="actions");
+  assert.equal(controls.length,1);
+  const contents=visible(controls[0].render());
+  assert.match(contents,/Shadow/);
+  assert.match(contents,/laya:multilingual/);
+  const contribution=[...slots.values()].find(c=>c.area==="modelMenu.row");
+  assert.ok(contribution);
+  const row=contribution.data.decorate({provider:"openai-codex",model:"gpt-6.2-sol",label:"Sol"});
+  assert.match(row.badge,/high/);
+  assert.equal(contribution.data.decorate({provider:"other",model:"gpt-6.2-sol",label:"Sol"}),null);
+});

@@ -21,13 +21,14 @@ def pre_llm_call(**kw):
         cfg=config()
         k=key(kw)
         msg=kw.get("user_message")
-        if cfg["mode"]=="off" or not k or kw.get("parent_session_id") or not runtime_ready(cfg): return
+        if cfg["mode"]=="off" or not k or kw.get("parent_session_id"): return
         if not isinstance(msg,str) or not msg.strip(): return
         if cfg["mode"]=="auto" and not auto_ready(cfg): return
         with LOCK:
             if k in TURNS: return
             TURNS[k]={"cfg":cfg,"result":None,"evaluated":False,"decision":None}
             while len(TURNS)>128: TURNS.popitem(last=False)
+        if not runtime_ready(cfg): return
         history=[]
         for m in (kw.get("conversation_history") or [])[-6:]:
             if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str):
@@ -88,13 +89,13 @@ def llm_request(**kw):
         if not k: return None
         with LOCK:
             turn=TURNS.get(k)
-            if not turn or turn["result"] is None: return None
+            if not turn: return None
             cfg=turn["cfg"]
             provider=kw.get("provider")
             if not provider: return None
             request=kw.get("request")
             if not isinstance(request,dict) or not kw.get("api_request_id"): return None
-            if not turn["evaluated"]:
+            if not turn["evaluated"] and turn["result"] is not None:
                 candidate_provider=cfg["provider"]
                 remaining=quota_remaining(candidate_provider,kw.get("base_url") if provider==candidate_provider else None)
                 result=turn["result"]

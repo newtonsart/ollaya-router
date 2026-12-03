@@ -1,4 +1,4 @@
-import {host,COMPOSER_AREAS,STATUSBAR_AREAS} from '@hermes/plugin-sdk';
+import {host,COMPOSER_AREAS,STATUSBAR_AREAS,MODEL_MENU_ROW_AREA,Popover,PopoverTrigger,PopoverContent} from '@hermes/plugin-sdk';
 import {createElement as h,useSyncExternalStore} from 'react';
 
 const labels={off:'Manual',shadow:'Shadow',auto:'Auto'};
@@ -11,10 +11,25 @@ export default {
   register(ctx){
     let snapshot={data:null,loading:true,saving:false,error:null};
     const listeners=new Set();
-    let epoch=0,disposed=false,cancel=null;
+    let epoch=0,disposed=false,cancel=null,menuDispose=null,menuKey='';
+    function syncModelMenu(data){
+      const rec=data?.mode==='shadow'&&data.latest?.mode==='shadow'?data.latest.recommended:null;
+      const key=rec?JSON.stringify([data.provider,rec.model,rec.effort,rec.confidence]):'';
+      if(key===menuKey)return;
+      if(menuDispose)menuDispose();
+      menuDispose=null;menuKey=key;
+      if(rec){
+        const provider=data.provider;
+        menuDispose=ctx.register({id:'suggested-model',area:MODEL_MENU_ROW_AREA,data:{
+          decorate:row=>row.provider===provider&&row.model===rec.model?
+            {badge:(rec.confidence==='tentative'?'Shadow? ':'Shadow: ')+rec.effort}:null
+        }});
+      }
+    }
     const publish=patch=>{
       if(disposed)return;
       snapshot={...snapshot,...patch};
+      if('data' in patch)syncModelMenu(snapshot.data);
       for(const listener of listeners)listener();
     };
     const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn)};
@@ -69,47 +84,52 @@ export default {
     ctx.onEvent('message.complete',event=>{
       if(!event.session_id||event.session_id===get(host.state.focusedSessionId))schedule();
     });
-    ctx.onDispose(()=>{disposed=true;if(cancel)cancel();listeners.clear();});
-    function ModeControl(){
+    ctx.onDispose(()=>{disposed=true;if(cancel)cancel();if(menuDispose)menuDispose();listeners.clear();});
+    function RouterControl(){
       const s=useState();
       if(s.loading&&!s.data)return null;
       if(!s.data)return s.error?h('span',{title:s.error,className:'px-1 text-xs text-(--ui-text-tertiary)'},'Ollaya · offline'):null;
-      return h('select',{
-        'aria-label':'Ollaya routing mode',
-        title:!s.data.runtime_ready?'Local model setup required':'Profile mode; applies to the next turn. Auto retains the original model as fallback.',
-        value:s.data.mode,disabled:s.saving,
-        onChange:e=>void change("/mode",{mode:e.target.value}),
-        className:'max-w-[100px] rounded-md border border-(--ui-border) bg-transparent px-1.5 py-1 text-xs text-(--ui-text-secondary)'},
-        h('option',{value:'auto',disabled:!s.data.auto_ready},s.data.auto_ready?'Auto':'Auto · pending'),
-        h('option',{value:'shadow'},'Shadow'),
-        h('option',{value:'off'},'Manual'));
-    }
-    function DecisionModelControl(){
-      const s=useState();
-      if(!s.data)return null;
       const installed=s.data.decision_models||[];
       const current=s.data.decision_model;
-      return h('select',{
-        'aria-label':'Local decision model (Ollaya)',
-        title:'Model used for routing only. Install more with ollaya pull.',
-        value:current,disabled:s.saving||!installed.length,
-        onChange:e=>void change('/decision-model',{model:e.target.value}),
-        className:'max-w-[160px] rounded-md border border-(--ui-border) bg-transparent px-1.5 py-1 text-xs text-(--ui-text-secondary)'},
-        ...(!installed.includes(current)?[h('option',{key:current,value:current,disabled:true},current+' · unavailable')]:[]),
-        ...installed.map(model=>h('option',{key:model,value:model},model)));
+      const controlClass='w-full rounded-md border border-(--ui-stroke-secondary) bg-transparent px-2 py-1.5 text-xs text-(--ui-text-primary)';
+      return h(Popover,null,
+        h(PopoverTrigger,{type:'button','aria-label':'Ollaya routing settings',
+          className:'shrink-0 rounded-md px-1.5 py-1 text-xs text-(--ui-text-secondary) hover:bg-(--ui-bg-elevated)',
+          title:'Routing mode and local decision model'},
+          'Ollaya · '+labels[s.data.mode]+' ▾'),
+        h(PopoverContent,{align:'end',side:'top',className:'space-y-2 p-3'},
+          h('div',{className:'text-sm font-medium'},'Ollaya Router'),
+          h('label',{className:'block space-y-1 text-xs'},'Routing mode',
+            h('select',{'aria-label':'Ollaya routing mode',value:s.data.mode,disabled:s.saving,
+              onChange:e=>void change('/mode',{mode:e.target.value}),className:controlClass},
+              h('option',{value:'off'},'Manual'),
+              h('option',{value:'shadow'},'Shadow'),
+              h('option',{value:'auto',disabled:!s.data.auto_ready},s.data.auto_ready?'Auto':'Auto · pending validation'))),
+          h('label',{className:'block space-y-1 text-xs'},'Local decision model',
+            h('select',{'aria-label':'Local decision model (Ollaya)',value:current,disabled:s.saving||!installed.length,
+              onChange:e=>void change('/decision-model',{model:e.target.value}),className:controlClass},
+              ...(!installed.includes(current)?[h('option',{key:current,value:current,disabled:true},current+' · unavailable')]:[]),
+              ...installed.map(model=>h('option',{key:model,value:model},model)))),
+          h('p',{className:'text-xs text-(--ui-text-tertiary)'},s.data.runtime_ready?'Applies to the next turn.':'Local Ollaya model unavailable.'),
+          s.data.latest?.actual?h('div',{className:'space-y-1 border-t border-(--ui-stroke-secondary) pt-2 text-xs'},
+            h('div',null,'Last turn: '+format(s.data.latest.actual)),
+            s.data.latest.mode==='shadow'?h('div',null,s.data.latest.recommended?'Shadow: '+format(s.data.latest.recommended)+(s.data.latest.recommended.confidence==='tentative'?' (tentative)':''):'Shadow: no recommendation'):null):null));
     }
     function LastRoute(){
       const s=useState(),r=s.data?.latest;
-      if(!s.data||s.data.mode==='off'||!r?.actual)return null;
-      const title=(r.actual.confirmed?'Last turn: ':'Last turn (requested model): ')+format(r.actual)+(r.mode==='shadow'?'\n'+(r.recommended?.confidence==='tentative'?'Tentative suggestion: ':'Suggested: ')+format(r.recommended):'');
-      return h('span',{
-        title,
-        'aria-label':title,
-        className:'max-w-[240px] truncate px-1.5 text-[0.6875rem] text-(--ui-text-tertiary)'
-      },format(r.actual)+(r.mode==='shadow'?' · Shadow':''));
+      if(!s.data||s.data.mode==='off')return null;
+      if(!r?.actual)return s.data.mode==='shadow'?h('span',{className:'px-1 text-xs text-(--ui-text-tertiary)'},'Shadow: awaiting recommendation'):null;
+      const actual=(r.actual.confirmed?'Used: ':'Requested: ')+format(r.actual);
+      const suggestion=r.mode==='shadow'?(r.recommended?
+        (r.recommended.confidence==='tentative'?'Shadow (tentative): ':'Shadow: ')+format(r.recommended):
+        'Shadow: no recommendation'):'';
+      const title=actual+(suggestion?'\n'+suggestion:'');
+      return h('span',{title,'aria-label':title,
+        className:'inline-flex shrink-0 items-center gap-x-2 px-1 text-[0.6875rem] text-(--ui-text-secondary)'},
+        suggestion?h('span',{className:'whitespace-nowrap'},suggestion):null,
+        h('span',{className:'whitespace-nowrap'},actual));
     }
-    ctx.register({id:'mode',area:COMPOSER_AREAS.actions,order:110,render:()=>h(ModeControl)});
-    ctx.register({id:'decision-model',area:COMPOSER_AREAS.actions,order:111,render:()=>h(DecisionModelControl)});
+    ctx.register({id:'routing',area:COMPOSER_AREAS.actions,order:110,render:()=>h(RouterControl)});
     ctx.register({id:'last-route',area:STATUSBAR_AREAS.right,order:130,render:()=>h(LastRoute)});
     schedule();
   }

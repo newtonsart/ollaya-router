@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.4.0).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.4.1).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -18,13 +18,15 @@ Hermes >= 0.23.5, Python >= 3.11, and [Ollaya](https://ollaya.dev/) running on t
 
 ## Installation
 
+[**Install in Hermes**](hermes://plugin/install?repo=newtonsart/ollaya-router&enable=1) — opens the native Desktop confirmation dialog, where you can select the agent and Desktop components separately. If the link is unavailable, use Capabilities → Plugins → Install from Git with this repository URL.
+
 ```bash
 hermes plugins install https://github.com/newtonsart/ollaya-router
 hermes plugins enable ollaya-router
 ollaya pull laya:multilingual
 ```
 
-Install and start Ollaya first using its official installation instructions. The default example is `laya:multilingual`, but it is not required. Download any compatible text decision model using `ollaya pull NAME` and select it with `/router model NAME`. Ollaya, not this plugin, chooses the underlying inference engine supported by the model and its runtime. Clean-install testing of the Hermes package remains pending.
+Install and start Ollaya first using its official installation instructions. The default example is `laya:multilingual`, but it is not required. Download any compatible text decision model using `ollaya pull NAME` and select it with `/router model NAME`. Ollaya, not this plugin, chooses the underlying inference engine supported by the model and its runtime. A clean install from Git was verified on Hermes 0.23.6.
 
 Start a chat and run `/router shadow`. Installation starts in Manual. If setup is incomplete, normal Hermes behavior is preserved.
 
@@ -36,7 +38,7 @@ Start a chat and run `/router shadow`. Installation starts in Manual. If setup i
 
 Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
 
-For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. The composer gains separate routing mode and installed decision-model selectors; the right status bar shows the last turn's model and effort, with the Shadow recommendation on hover. Remote Desktop integration testing is pending.
+For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the last turn's actual model and effort alongside the Shadow suggestion (or explicitly says no recommendation). The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
 
 ## Configuration and limitations
 
@@ -55,6 +57,7 @@ A bounded per-profile SQLite table retains last-turn model/effort and recommenda
 ```bash
 python3 -m unittest discover -s tests -v
 node --input-type=module --check < desktop/plugin.js
+node --test tests/desktop.test.mjs
 hermes plugins validate .
 ```
 

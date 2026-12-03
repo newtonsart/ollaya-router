@@ -158,6 +158,39 @@ class RouterTest(unittest.TestCase):
             plugin.pre_llm_call(session_id="s", turn_id="t", user_message="Hello")
         self.assertIsNone(plugin.llm_request(session_id="s", turn_id="t"))
 
+    def test_shadow_failure_replaces_stale_recommendation(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ui, "data_dir", return_value=Path(tmp)):
+            ui.store_latest("test", {"recommended": {"model": "old"}})
+            key = dict(session_id="test", turn_id="failed")
+            with patch.object(plugin, "config", return_value=self.cfg), \
+                 patch.object(plugin, "runtime_ready", return_value=True), \
+                 patch.object(plugin, "classify", return_value=None):
+                plugin.pre_llm_call(**key, user_message="Hello")
+            kw = dict(**key, provider="openai-codex", model="manual", api_mode="codex_responses",
+                      request={"model": "manual", "reasoning": {"effort": "medium"}}, api_request_id="1")
+            self.assertIsNone(plugin.llm_request(**kw))
+            plugin.post_api_request(**kw, response_model="manual")
+            plugin.post_llm_call(**key)
+            latest = ui.latest("test")
+            self.assertIsNone(latest["recommended"])
+            self.assertEqual(latest["actual"]["effort"], "medium")
+
+    def test_shadow_missing_local_model_records_no_recommendation(self):
+        key = dict(session_id="test", turn_id="missing")
+        with patch.object(plugin, "config", return_value=self.cfg), \
+             patch.object(plugin, "runtime_ready", return_value=False), \
+             patch.object(plugin, "classify") as classify:
+            plugin.pre_llm_call(**key, user_message="Hello")
+            classify.assert_not_called()
+        kw = dict(**key, provider="openai-codex", model="manual", api_mode="codex_responses",
+                  request={"model": "manual"}, api_request_id="1")
+        self.assertIsNone(plugin.llm_request(**kw))
+        plugin.post_api_request(**kw, response_model="manual")
+        with patch.object(plugin, "store_latest") as store:
+            plugin.post_llm_call(**key)
+        store.assert_called_once()
+        self.assertIsNone(store.call_args.args[1]["recommended"])
+
     def test_unmatched_request_not_recorded(self):
         key, kw, _ = self.turn()
         plugin.post_api_request(**{**kw, "api_request_id": "unknown"}, response_model="wrong")
