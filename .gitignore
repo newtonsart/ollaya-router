@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+router.json
+*.sqlite*
+*.jsonl*
+.env
+.env.*
+models/
+*.onnx
+*.safetensors
+*.part
+.DS_Store

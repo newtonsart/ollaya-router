@@ -1,0 +1,110 @@
+{
+  "mode": "off",
+  "provider": "openai-codex",
+  "anchor": "gpt-6-luna",
+  "confidence_threshold": 0.65,
+  "models": [
+    {
+      "id": "gpt-6-luna",
+      "provider": "openai-codex",
+      "verified": false,
+      "preference": 0,
+      "precision": 0,
+      "tools": 1,
+      "context": 1,
+      "tasks": [
+        "conversation",
+        "writing",
+        "research",
+        "analysis",
+        "coding",
+        "action"
+      ],
+      "task_quality": {
+        "conversation": 2,
+        "writing": 2,
+        "research": 1,
+        "analysis": 1,
+        "coding": 1,
+        "action": 1
+      },
+      "verified_efforts": [],
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "provider": "openai-codex",
+      "verified": false,
+      "preference": 1,
+      "precision": 1,
+      "tools": 2,
+      "context": 2,
+      "tasks": [
+        "conversation",
+        "writing",
+        "research",
+        "analysis",
+        "coding",
+        "action"
+      ],
+      "task_quality": {
+        "conversation": 2,
+        "writing": 2,
+        "research": 2,
+        "analysis": 2,
+        "coding": 2,
+        "action": 2
+      },
+      "verified_efforts": [],
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "provider": "openai-codex",
+      "verified": false,
+      "preference": 2,
+      "precision": 2,
+      "tools": 2,
+      "context": 2,
+      "tasks": [
+        "conversation",
+        "writing",
+        "research",
+        "analysis",
+        "coding",
+        "action"
+      ],
+      "task_quality": {
+        "conversation": 2,
+        "writing": 2,
+        "research": 2,
+        "analysis": 2,
+        "coding": 2,
+        "action": 2
+      },
+      "verified_efforts": [],
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    }
+  ],
+  "decision_model": "laya:multilingual",
+  "verified_decision_models": []
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ollaya-router",
+  "label": "Ollaya Router",
+  "description": "Local routing control",
+  "version": "0.4.0",
+  "api": "plugin_api.py"
+}

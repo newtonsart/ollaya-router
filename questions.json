@@ -1,0 +1,70 @@
+{
+  "reasoning": {
+    "type": "choice",
+    "instructions": "¿Cuánto razonamiento deliberado requiere resolver la petición, independientemente de las herramientas y el modelo?",
+    "criteria": {
+      "none": "Respuesta directa, saludo, dato trivial",
+      "low": "Pocos pasos de razonamiento",
+      "medium": "Analizar varias relaciones, explicación o cálculo no trivial",
+      "high": "Razonamiento difícil, depuración o decisiones complejas",
+      "xhigh": "Demostración o problema excepcionalmente difícil de muchos pasos",
+      "max": "Investigación intelectual extrema con búsqueda de soluciones difíciles"
+    }
+  },
+  "intent": {
+    "type": "choice",
+    "instructions": "¿Qué tipo de trabajo solicita el usuario?",
+    "criteria": {
+      "direct": "Dar un dato, saludar, traducir, resumir o reformular",
+      "routine": "Explicar un concepto conocido, hacer un cálculo, escribir código sencillo",
+      "problem": "Resolver un problema nuevo, diagnosticar un fallo concreto, diseñar una solución o demostrar una propiedad"
+    }
+  },
+  "task": {
+    "type": "choice",
+    "instructions": "¿Cuál es el objetivo principal de la petición?",
+    "criteria": {
+      "conversation": "Preguntas generales o conversación",
+      "writing": "Redacción, traducción, resumen o edición de texto",
+      "coding": "Programar, depurar, revisar o diseñar software",
+      "research": "Buscar y sintetizar información externa",
+      "analysis": "Razonamiento analítico, matemático o toma de decisiones",
+      "action": "Ejecutar acciones, automatizar y operar herramientas"
+    }
+  },
+  "tools": {
+    "type": "choice",
+    "instructions": "¿Qué uso de herramientas externas necesita la petición para completarse?",
+    "criteria": {
+      "none": "Puede contestarse sin herramientas",
+      "simple": "Una consulta, lectura o acción sencilla",
+      "complex": "Varias herramientas, acciones dependientes o intervención en sistemas"
+    }
+  },
+  "precision": {
+    "type": "choice",
+    "instructions": "¿Qué precisión y verificación requiere la tarea?",
+    "criteria": {
+      "normal": "Respuesta cotidiana, creativa o fácilmente corregible",
+      "high": "Información técnica o factual que exige comprobación",
+      "critical": "Error costoso, irreversible o con consecuencias importantes"
+    }
+  },
+  "context": {
+    "type": "choice",
+    "instructions": "¿Cuánto contexto de documentos o conversación necesita resolver la tarea?",
+    "criteria": {
+      "short": "Pregunta independiente o pocos párrafos",
+      "medium": "Varios mensajes, documentos cortos o código moderado",
+      "long": "Muchos documentos, código extenso o historial largo"
+    }
+  },
+  "urgency": {
+    "type": "choice",
+    "instructions": "¿Qué prioridad de latencia expresa el usuario?",
+    "criteria": {
+      "normal": "No pide explícitamente rapidez, prioriza respuesta adecuada",
+      "quick": "Solicita respuesta inmediata, breve o rápida"
+    }
+  }
+}
