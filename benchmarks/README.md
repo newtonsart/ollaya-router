@@ -28,3 +28,7 @@ Seven of 22 suggestions were tentative (3 development, 4 holdout); Auto abstains
 Known holdout errors: h03 (simple rewrite) suggested xhigh due to incorrect intent and reasoning signals; h05 (string reversal) suggested medium because tools were incorrectly classified as complex. Both were labelled supported, demonstrating that supported does not mean correct. The development case d07 (basic arithmetic) was also over the reference range, but tentative. Model choice, task classification, tool needs, actual answer quality, quota consumption, long/multi-turn context and generalization are not validated by these results.
 
 The intent gate uses the existing 0.65 confidence threshold, a tentative problem-probability threshold of 0.25, and requires at least 0.40 probability for an uncertainty-driven increase of other ordered requirements. These provisional thresholds were selected on the development set; do not infer statistical accuracy from 22 examples.
+
+## Model-rank guard (0.4.3)
+
+The existing precision classifier is retained. Critical precision alone now needs corroborating difficulty evidence before selecting the critical-capability model rank. Ambiguous critical classifications produce tentative Shadow suggestions and never automatically downgrade the current route. Reapplying the policy to stored historical classifications left the reasoning effort unchanged; the evaluation does not measure answer quality or establish a validated model ranking.

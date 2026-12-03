@@ -107,6 +107,33 @@ class RouterTest(unittest.TestCase):
         a["precision"].update(confidence=.60, probabilities={"normal":.30,"high":.60,"critical":.10})
         self.assertEqual(self.choose(a)["requirements"]["precision"], "high")
 
+    def test_critical_precision_alone_does_not_force_astra(self):
+        a=answers(reasoning="low",intent="problem",task="coding",tools="simple",precision="critical")
+        a["reasoning"].update(confidence=.35,probabilities={"none":.08,"low":.35,"medium":.17,"high":.10,"xhigh":.17,"max":.13})
+        d=self.choose(a)
+        self.assertEqual((d["model"],d["effort"]),("gpt-6.2-sol","high"))
+        self.assertEqual(d["confidence"],"tentative")
+
+    def test_critical_precision_with_corroborated_complexity_keeps_astra(self):
+        d=self.choose(answers(reasoning="high",intent="problem",task="coding",precision="critical"))
+        self.assertEqual((d["model"],d["effort"]),("gpt-6.2-astra","high"))
+        self.assertEqual(d["confidence"],"supported")
+
+    def test_ambiguous_critical_precision_abstains_in_auto(self):
+        a=answers(reasoning="low",intent="problem",task="coding",precision="critical")
+        a["reasoning"]["confidence"]=.35
+        self.cfg["verified_decision_models"]=[self.cfg["decision_model"]]
+        for m in self.cfg["models"]:
+            m.update(verified=True,verified_efforts=m["efforts"])
+        self.assertIsNone(self.choose(a,active=True))
+
+    def test_uncertain_critical_precision_does_not_escalate(self):
+        a=answers(reasoning="high",intent="problem",task="coding",precision="critical")
+        a["precision"].update(confidence=.55,probabilities={"normal":.10,"high":.35,"critical":.55})
+        d=self.choose(a)
+        self.assertEqual((d["model"],d["effort"]),("gpt-6.2-sol","high"))
+        self.assertEqual(d["confidence"],"tentative")
+
     def turn(self, provider="openai-codex", model="manual", mode="shadow", quota=84):
         self.cfg["mode"] = mode
         key = dict(session_id="test", turn_id="one")

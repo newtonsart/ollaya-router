@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.4.2).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.4.3).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -50,7 +50,7 @@ For Desktop, install the same Git package using the native plugin manager with t
 
 Defaults: `router.defaults.json`. Runtime settings: `plugin-data/ollaya-router/router.json` under the active Hermes home. The `decision_model` field selects an installed Ollaya model. Ollaya owns model downloads and storage; the plugin never downloads weights. Switching decision models in Auto reverts to Shadow. Each decision model and variant must be validated individually before adding its name to `verified_decision_models`.
 
-Sample model capability ranks and supported efforts are provisional policy inputs, not measured benchmarks or proof of account access. All combinations start unverified. Auto is blocked until the selected decision model and an LLM/effort pair are verified. It also abstains on ambiguous or conflicting intent signals. Shadow may display tentative suggestions. Never mark pairs verified without testing account access and compatibility. Missing/exhausted quota preserves Hermes's existing route. Automatic cross-provider routing and multi-account pools are not supported. Shared-account quotas are not per-model budgets.
+Sample model capability ranks and supported efforts are provisional policy inputs, not measured benchmarks or proof of account access. All combinations start unverified. Auto is blocked until the selected decision model and an LLM/effort pair are verified. It also abstains on ambiguous or conflicting intent signals. Critical consequences of error alone do not justify the highest model rank: the critical classification must be confident and corroborated by demanding reasoning, complex tools or long context. Otherwise Shadow uses a tentative recommendation with the high-precision rank and Auto abstains. Shadow may display tentative suggestions. Never mark pairs verified without testing account access and compatibility. Missing/exhausted quota preserves Hermes's existing route. Automatic cross-provider routing and multi-account pools are not supported. Shared-account quotas are not per-model budgets.
 
 ## Privacy and security
 

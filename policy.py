@@ -55,13 +55,27 @@ def choose(a,cfg,provider,current,efforts,quota=None,active=False):
     task=a["task"]["value"]
     if task not in TASKS: return None
     r,reliable=reasoning_requirement(a,t)
+    risk=level(a,"precision",LEVELS["precision"],t)
+    p=risk
+    if risk==2:
+        # A high consequence of error is not in itself evidence of exceptional
+        # model difficulty. Require corroboration before choosing the top rank.
+        reasoning=a["reasoning"]
+        probs=reasoning.get("probabilities")
+        hard=(sum(probs.get(e,0) for e in EFFORTS[3:])>=t if probs else
+              reasoning["value"] in EFFORTS[3:] and reasoning["confidence"]>=t)
+        complex_tools=a["tools"]["value"]=="complex" and a["tools"]["confidence"]>=t
+        long_context=a["context"]["value"]=="long" and a["context"]["confidence"]>=t
+        critical=a["precision"]["value"]=="critical" and a["precision"]["confidence"]>=t
+        if not (critical and (hard or complex_tools or long_context)):
+            p=1
+            reliable=False
     if active and not reliable: return None
-    p=level(a,"precision",LEVELS["precision"],t)
     tools=level(a,"tools",LEVELS["tools"],t)
     context=level(a,"context",LEVELS["context"],t)
-    if p==2 or tools==2: r=max(r,2)
+    if risk==2 or tools==2: r=max(r,2)
     need=1 if task in ("coding","analysis","research","action") else 0
-    if p==2: need=max(need,2)
+    if risk==2: need=max(need,2)
     if a["task"]["confidence"]<t: need=max(need,1)
     urgent=a["urgency"]["value"]=="quick" and a["urgency"]["confidence"]>=t
     pressure=0 if quota is None else max(0,min(1,(30-quota)/30))
@@ -80,7 +94,7 @@ def choose(a,cfg,provider,current,efforts,quota=None,active=False):
     if not candidates: return None
     _,_,_,model,e,verified=min(candidates)
     return {"model":model,"effort":e,"verified_model":verified,"quota_remaining_percent":quota,
-            "requirements":{"task":task,"reasoning":EFFORTS[r],"precision":LEVELS["precision"][p],
+            "requirements":{"task":task,"reasoning":EFFORTS[r],"precision":LEVELS["precision"][risk],"model_precision":LEVELS["precision"][p],
                             "tools":LEVELS["tools"][tools],"context":LEVELS["context"][context]},
             "confidence":"supported" if reliable else "tentative",
-            "policy":"intent-calibrated-capability-priors"}
+            "policy":"corroborated-critical-capability-priors"}
