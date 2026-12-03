@@ -1,7 +1,7 @@
 name: ollaya-router
-version: 0.4.3
+version: 0.5.0
 description: "Ollaya-backed local multidimensional model and reasoning router for Hermes; manual by default."
-requires_hermes: ">=0.23.5"
+requires_hermes: ">=0.23.6"
 provides_hooks:
   - pre_llm_call
   - post_api_request

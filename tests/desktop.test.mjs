@@ -84,3 +84,12 @@ test("A pending recommendation refreshes until ready even without an event",asyn
   await slots.advance();
   assert.match(visible(slots.get("last-route").render()),/gpt-6\.2-sol.*high/);
 });
+
+test("Cross-provider suggestion is named and marked on the correct provider row",async()=>{
+  const rec={model:"gemini-flash",provider:"gemini",effort:"high",confidence:"tentative"};
+  const slots=await load({mode:"shadow",actual,recommended:rec,recommendation_status:"ready"});
+  assert.match(visible(slots.get("last-route").render()),/gemini.*gemini-flash.*high/);
+  const c=[...slots.values()].find(c=>c.area==="modelMenu.row");
+  assert.ok(c.data.decorate({provider:"gemini",model:"gemini-flash",label:"Flash"}));
+  assert.equal(c.data.decorate({provider:"openai-codex",model:"gemini-flash",label:"Flash"}),null);
+});

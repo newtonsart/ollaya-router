@@ -3,7 +3,8 @@ import logging,math,threading,time,uuid
 from collections import OrderedDict
 from contextvars import copy_context
 from pathlib import Path
-from .policy import choose
+from .policy import choose, choose_catalog
+from .catalog import get_catalog
 from .worker import classify
 from .ui_state import store_latest, update_latest, auto_ready, runtime_ready, config, set_mode, set_decision_model, data_dir
 from .ollaya_client import models
@@ -31,7 +32,7 @@ def pre_llm_call(**kw):
         with LOCK:
             if k in TURNS: return
             turn={"cfg":cfg,"result":None,"evaluated":False,"decision":None,
-                  "token":uuid.uuid4().hex,"status":"unavailable"}
+                  "token":uuid.uuid4().hex,"status":"unavailable","current_provider":kw.get("provider")}
             TURNS[k]=turn
             while len(TURNS)>128: TURNS.popitem(last=False)
         history=[]
@@ -112,10 +113,21 @@ def finish_shadow(k,turn,history):
         if runtime_ready(cfg):
             result=classify(history,cfg["decision_model"],timeout=SHADOW_TIMEOUT)
             if result is not None:
-                efforts={m["id"]:m.get("efforts",[]) for m in cfg["models"]}
-                decision=choose(result["answers"],cfg,cfg["provider"],"",lambda model:efforts.get(model,[]),
-                                quota_remaining(cfg["provider"]),active=False)
-                status="ready" if decision else "no_route"
+                if cfg.get("discover_models",True):
+                    catalog=get_catalog(cfg)
+                    if catalog is None:
+                        status="catalog_unavailable"
+                    else:
+                        hint={}
+                        if any(m["provider"]=="openai-codex" and m.get("quota_scope")=="unknown" for m in catalog["models"]):
+                            hint["openai-codex"]=quota_remaining("openai-codex")
+                        decision=choose_catalog(result["answers"],cfg,catalog,turn.get("current_provider"),hint)
+                        status="ready" if decision else "no_route"
+                else:
+                    efforts={m["id"]:m.get("efforts",[]) for m in cfg["models"]}
+                    decision=choose(result["answers"],cfg,cfg["provider"],"",lambda model:efforts.get(model,[]),
+                                    quota_remaining(cfg["provider"]),active=False)
+                    status="ready" if decision else "no_route"
     except Exception as exc:
         LOG.warning("Ollaya Shadow skipped (%s)",type(exc).__name__)
     updated=False
@@ -135,8 +147,11 @@ def finish_shadow(k,turn,history):
     if updated: notify(k[0])
 
 def recommendation(decision):
-    return {"model":decision["model"],"effort":decision["effort"],
-            "verified":decision["verified_model"],"confidence":decision["confidence"]} if decision else None
+    if not decision: return None
+    rec={"model":decision["model"],"effort":decision["effort"],
+         "verified":decision["verified_model"],"confidence":decision["confidence"]}
+    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source") if k in decision})
+    return rec
 
 def notify(session_id):
     try:
@@ -163,6 +178,7 @@ def llm_request(**kw):
             cfg=turn["cfg"]
             provider=kw.get("provider")
             if not provider: return None
+            turn["current_provider"]=provider
             request=kw.get("request")
             if not isinstance(request,dict) or not kw.get("api_request_id"): return None
             if cfg["mode"]=="auto" and not turn["evaluated"] and turn["result"] is not None:
@@ -248,6 +264,21 @@ def post_llm_call(**kw):
 def router_command(raw_args):
     raw=raw_args.strip()
     value=raw.lower()
+    if value=="catalog" or value.startswith("catalog "):
+        cfg=config()
+        if not cfg.get("discover_models",True):
+            return "Ollaya model inventory: static configured catalog"
+        snapshot=get_catalog(cfg,force=True)
+        if snapshot is None: return "Hermes model inventory unavailable"
+        if value.startswith("catalog "):
+            provider=value.split(None,1)[1]
+            rows=[m for m in snapshot["models"] if m["provider"].lower()==provider]
+            if not rows: return "No selectable models for "+provider
+            return "Ollaya model inventory — "+provider+"\n"+"\n".join(
+                f'{m["id"]}: {", ".join(m["native_efforts"])} ({m["effort_source"]}); {m["billing"]}; quota '+(
+                    f'{m["quota"]:.0f}% left' if m["quota"] is not None else "unknown") for m in rows[:50])
+        return "Hermes model inventory (selectable/listed): "+("; ".join(
+            f'{p["provider"]}: {p["available"]}/{p["listed"]}' for p in snapshot["providers"]) or "(none)")
     if value=="models":
         return "Ollaya decision models: "+(", ".join(models()) or "(none installed or unavailable)")
     if value.startswith("model "):
@@ -261,7 +292,7 @@ def router_command(raw_args):
         return "Ollaya: "+{"off":"Manual","shadow":"Shadow","auto":"Auto"}[cfg["mode"]]+(" (ready)" if runtime_ready(cfg) else " (local model setup required)")
     modes={"manual":"off","off":"off","shadow":"shadow","auto":"auto"}
     if value not in modes:
-        return "Usage: /router [status|manual|shadow|auto|models|model NAME]"
+        return "Usage: /router [status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]]"
     try:
         cfg=set_mode(modes[value])
         return "Ollaya: "+{"off":"Manual","shadow":"Shadow","auto":"Auto"}[cfg["mode"]]+(" (next turn)" if runtime_ready(cfg) else " (local model setup required)")
@@ -275,4 +306,4 @@ def register(ctx):
     ctx.register_middleware("llm_request",llm_request)
     ctx.register_hook("post_api_request",post_api_request)
     ctx.register_hook("post_llm_call",post_llm_call)
-    ctx.register_command("router",router_command,description="Select Ollaya routing mode",args_hint="[status|manual|shadow|auto|models|model NAME]")
+    ctx.register_command("router",router_command,description="Select Ollaya routing mode",args_hint="[status|manual|shadow|auto|models|model NAME|catalog [PROVIDER]]")

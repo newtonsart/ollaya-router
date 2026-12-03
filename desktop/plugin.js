@@ -5,13 +5,26 @@ const labels={off:'Manual',shadow:'Shadow',auto:'Auto'};
 const format=m=>m?.model?(m.model+(m.effort?' · '+m.effort:'')):'—';
 function shadowText(r){
   if(r?.mode!=='shadow')return '';
-  if(r.recommended)return (r.recommended.confidence==='tentative'?'Shadow (tentative): ':'Shadow: ')+format(r.recommended);
+  if(r.recommended){
+    const provider=r.recommended.provider;
+    const prefix=provider&&provider!==r.actual?.provider?provider+' / ':'';
+    return (r.recommended.confidence==='tentative'?'Shadow (tentative): ':'Shadow: ')+prefix+format(r.recommended);
+  }
   if(r.recommendation_status==='pending')return 'Shadow: calculating…';
   if(r.recommendation_status==='busy')return 'Shadow: classifier busy';
   if(r.recommendation_status==='unavailable')return 'Shadow: classifier unavailable';
+  if(r.recommendation_status==='catalog_unavailable')return 'Shadow: model inventory unavailable';
   return 'Shadow: no recommendation';
 }
 
+function billingText(rec){
+  if(!rec?.billing)return '';
+  const mode={included:'Subscription included',free:'Listed as free',local:'Local compute',unknown:'Cost unknown',metered:'Metered'}[rec.billing]||'Cost unknown';
+  const rates=rec.billing==='metered'&&rec.input_price!=null&&rec.output_price!=null?
+    ' · $'+rec.input_price+'/M input · $'+rec.output_price+'/M output':'';
+  const quota=rec.quota_remaining_percent!=null?' · '+Math.round(rec.quota_remaining_percent)+'% quota left':'';
+  return mode+rates+quota;
+}
 export default {
   id:'ollaya-router',
   name:'Ollaya Router',
@@ -22,12 +35,12 @@ export default {
     let epoch=0,disposed=false,cancel=null,menuDispose=null,menuKey='';
     function syncModelMenu(data){
       const rec=data?.mode==='shadow'&&data.latest?.mode==='shadow'?data.latest.recommended:null;
-      const key=rec?JSON.stringify([data.provider,rec.model,rec.effort,rec.confidence]):'';
+      const key=rec?JSON.stringify([rec.provider||data.provider,rec.model,rec.effort,rec.confidence]):'';
       if(key===menuKey)return;
       if(menuDispose)menuDispose();
       menuDispose=null;menuKey=key;
       if(rec){
-        const provider=data.provider;
+        const provider=rec.provider||data.provider;
         menuDispose=ctx.register({id:'suggested-model',area:MODEL_MENU_ROW_AREA,data:{
           decorate:row=>row.provider===provider&&row.model===rec.model?
             {badge:(rec.confidence==='tentative'?'Shadow? ':'Shadow: ')+rec.effort}:null
@@ -125,7 +138,8 @@ export default {
           h('p',{className:'text-xs text-(--ui-text-tertiary)'},s.data.runtime_ready?'Applies to the next turn.':'Local Ollaya model unavailable.'),
           s.data.latest?.actual?h('div',{className:'space-y-1 border-t border-(--ui-stroke-secondary) pt-2 text-xs'},
             h('div',null,'Last turn: '+format(s.data.latest.actual)),
-            s.data.latest.mode==='shadow'?h('div',null,shadowText(s.data.latest)):null):null));
+            s.data.latest.mode==='shadow'?h('div',null,shadowText(s.data.latest)):null,
+            billingText(s.data.latest.recommended)?h('p',{className:'text-xs text-(--ui-text-tertiary)'},billingText(s.data.latest.recommended)):null):null));
     }
     function LastRoute(){
       const s=useState(),r=s.data?.latest;

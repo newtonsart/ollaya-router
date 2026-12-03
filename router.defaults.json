@@ -106,5 +106,6 @@
     }
   ],
   "decision_model": "laya:multilingual",
-  "verified_decision_models": []
+  "verified_decision_models": [],
+  "discover_models": true
 }

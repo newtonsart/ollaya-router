@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.4.3).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.5.0).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -10,11 +10,11 @@ Local, multidimensional model and reasoning-effort routing for [Hermes Agent](ht
 - Shadow suggests a route in the background without blocking the chosen LLM or modifying its request. It uses a 45-second local classification timeout and one active classifier per plugin process; Desktop displays pending, busy, unavailable, or completed recommendations.
 - Native Hermes hooks, middleware, slash commands and optional Desktop SDK controls.
 - Ollaya manages model loading, hardware and memory; requests use a 60-second keep-alive and fail open.
-- Read-only quota awareness through Hermes's public usage API.
+- Hermes model inventory discovery in Shadow: selectable routes, tool/context/reasoning capabilities, known prices, subscription allowances and provider limits.
 
 ## Requirements
 
-Hermes >= 0.23.5, Python >= 3.11, and [Ollaya](https://ollaya.dev/) running on the same host at 127.0.0.1:11435. Install a compatible text decision model using Ollaya. RAM, storage and acceleration depend on the chosen model. No Node.js runtime or Python packages are needed for server-side inference.
+Hermes >= 0.23.6, Python >= 3.11, and [Ollaya](https://ollaya.dev/) running on the same host at 127.0.0.1:11435. Install a compatible text decision model using Ollaya. RAM, storage and acceleration depend on the chosen model. No Node.js runtime or Python packages are needed for server-side inference.
 
 ## Installation
 
@@ -39,10 +39,10 @@ Start a chat and run `/router shadow`. Installation starts in Manual. If setup i
 | Mode | Behavior |
 |---|---|
 | Manual | No classification or routing changes. |
-| Shadow | Classifies in the background; always respects the selected model and thinking. |
+| Shadow | Classifies in the background and recommends selectable models across providers; always respects the selected model and thinking. |
 | Auto | Experimental; only verified same-provider Codex Responses combinations. |
 
-Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
+Use `/router catalog` to inspect the selectable/listed LLM counts by provider, or `/router catalog PROVIDER` for discovered model details. Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
 
 For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the last turn's actual model and effort alongside the Shadow suggestion (or its pending/unavailable status). A late result only updates the same turn; the UI refreshes while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
 
@@ -50,7 +50,15 @@ For Desktop, install the same Git package using the native plugin manager with t
 
 Defaults: `router.defaults.json`. Runtime settings: `plugin-data/ollaya-router/router.json` under the active Hermes home. The `decision_model` field selects an installed Ollaya model. Ollaya owns model downloads and storage; the plugin never downloads weights. Switching decision models in Auto reverts to Shadow. Each decision model and variant must be validated individually before adding its name to `verified_decision_models`.
 
-Sample model capability ranks and supported efforts are provisional policy inputs, not measured benchmarks or proof of account access. All combinations start unverified. Auto is blocked until the selected decision model and an LLM/effort pair are verified. It also abstains on ambiguous or conflicting intent signals. Critical consequences of error alone do not justify the highest model rank: the critical classification must be confident and corroborated by demanding reasoning, complex tools or long context. Otherwise Shadow uses a tentative recommendation with the high-precision rank and Auto abstains. Shadow may display tentative suggestions. Never mark pairs verified without testing account access and compatibility. Missing/exhausted quota preserves Hermes's existing route. Automatic cross-provider routing and multi-account pools are not supported. Shared-account quotas are not per-model budgets.
+Sample model capability ranks and supported efforts are provisional policy inputs, not measured benchmarks or proof of account access. All combinations start unverified. Auto is blocked until the selected decision model and an LLM/effort pair are verified. It also abstains on ambiguous or conflicting intent signals. Critical consequences of error alone do not justify the highest model rank: the critical classification must be confident and corroborated by demanding reasoning, complex tools or long context. Otherwise Shadow uses a tentative recommendation with the high-precision rank and Auto abstains. Shadow may display tentative suggestions. Never mark pairs verified without testing account access and compatibility. Missing/exhausted quota preserves Hermes's existing route. Cross-provider recommendations are supported in Shadow; automatic cross-provider switching is NOT supported. Shared-account quotas are not per-model budgets. A multi-account pool is never represented by a fabricated provider-wide percentage.
+
+### Dynamic model inventory (experimental)
+
+Shadow reads the same profile-scoped inventory as the Hermes model picker, refreshed on demand and cached for 90 seconds. Models absent from the selectable inventory, blocked by account/model limits or unavailable entitlements are excluded. Configured model priors in `models` override capability ranks only for matching selectable routes; new models receive conservative, tentative priors from known tools, context and reasoning metadata. Unknown capabilities or effort levels are not proof of support. A provider may clamp the requested effort downstream.
+
+Known subscription-included/free/local routes are preferred to additional metered charges; known tariffs and quota pressure inform selection. Tariffs are catalog USD per million input/output tokens, not forecasts of the actual request bill. Unknown prices are not zero, and unavailable usage is not infinite quota. Cross-provider or metadata-only suggestions remain tentative. No provider login, model switch or inference is performed just to rank models.
+
+Hermes 0.23.6 does not yet expose a stable plugin inventory facade. `catalog.py` is an isolated compatibility adapter over the native picker and metadata helpers; the native validator emits private-import warnings (catalog rule 9). A future reviewed catalog submission needs a stable Hermes API for these capabilities. If those helpers are absent, discovery fails closed; set `discover_models: false` in runtime router.json to use the legacy manually configured Shadow catalog. Auto keeps the existing separately verified same-provider Codex gate.
 
 ## Privacy and security
 

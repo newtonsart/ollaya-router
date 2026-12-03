@@ -93,8 +93,39 @@ def choose(a,cfg,provider,current,efforts,quota=None,active=False):
             candidates.append((score,m["preference"],EFFORTS.index(e),m["id"],e,bool(m.get("verified"))))
     if not candidates: return None
     _,_,_,model,e,verified=min(candidates)
-    return {"model":model,"effort":e,"verified_model":verified,"quota_remaining_percent":quota,
+    return {"model":model,"provider":provider,"effort":e,"verified_model":verified,"quota_remaining_percent":quota,
             "requirements":{"task":task,"reasoning":EFFORTS[r],"precision":LEVELS["precision"][risk],"model_precision":LEVELS["precision"][p],
                             "tools":LEVELS["tools"][tools],"context":LEVELS["context"][context]},
             "confidence":"supported" if reliable else "tentative",
             "policy":"corroborated-critical-capability-priors"}
+
+def choose_catalog(a,cfg,catalog,current_provider=None,quota_hint=None):
+    """Shadow only. Compare selectable routes with known cost, quota and capabilities."""
+    picks={}
+    current_provider=current_provider or catalog.get("provider")
+    for m in catalog.get("models",[]):
+        provider=m["provider"]
+        quota=m.get("quota")
+        if quota is None and m.get("quota_scope")=="unknown" and quota_hint:
+            quota=quota_hint.get(provider)
+        decision=choose(a,{**cfg,"provider":provider,"models":[m]},provider,"",lambda _:m["efforts"],quota,active=False)
+        if decision is None: continue
+        billing=m.get("billing","unknown")
+        band=0 if billing in ("included","free","local") else 1 if billing=="metered" else 2
+        tariff=(m["input_price"]+m["output_price"]) if billing=="metered" else 0
+        pressure=0 if quota is None else max(0,min(1,(30-quota)/30))
+        effort=EFFORTS.index(decision["effort"])
+        quota_rank=0 if quota is not None and quota>=30 else 2 if quota is not None else (0 if billing=="local" else 1)
+        resource=(m["preference"]+effort)*(1+pressure)
+        rank=(band,tariff,quota_rank,pressure,resource)
+        # Usage multipliers are relative to a provider's own reference model,
+        # never comparable across billing plans.
+        within=(*rank,m.get("usage_multiplier") if m.get("usage_multiplier") is not None else float("inf"),m["id"])
+        across=(*rank,provider!=current_provider,provider,m["id"])
+        if (m.get("quality_source")!="configured" or m.get("effort_source") in ("unknown","requested") or
+            billing=="unknown" or provider!=current_provider): decision["confidence"]="tentative"
+        decision.update(provider=provider,billing=billing,input_price=m.get("input_price"),output_price=m.get("output_price"),
+                        effort_source=m.get("effort_source"))
+        entry=(within,across,decision)
+        if provider not in picks or within<picks[provider][0]: picks[provider]=entry
+    return min(picks.values(),key=lambda p:p[1])[2] if picks else None

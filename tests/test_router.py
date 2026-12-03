@@ -26,6 +26,7 @@ class RouterTest(unittest.TestCase):
     def setUp(self):
         self.cfg = json.loads((ROOT / "router.defaults.json").read_text())
         self.cfg["mode"] = "shadow"
+        self.cfg["discover_models"] = False
         plugin.TURNS.clear()
         self.inline = patch.object(plugin, "start_shadow", side_effect=lambda k,t,h: plugin.finish_shadow(k,t,h))
         self.inline.start()
@@ -169,6 +170,20 @@ class RouterTest(unittest.TestCase):
         self.assertIsNotNone(record["recommended"])
         self.assertEqual(record["recommended"]["confidence"], "supported")
         self.assertFalse(plugin.TURNS)
+
+    def test_shadow_selects_a_discovered_cross_provider_model(self):
+        self.cfg["discover_models"]=True
+        model={"provider":"gemini","id":"flash","precision":1,"tools":2,"context":2,
+               "tasks":["conversation"],"task_quality":{"conversation":1},"preference":0,
+               "efforts":["none","low","high"],"billing":"free","quality_source":"metadata",
+               "effort_source":"declared","quota_scope":"unknown","quota":None}
+        with patch.object(plugin,"get_catalog",return_value={"provider":"openai-codex","models":[model]}):
+            key,kw,_=self.turn()
+        plugin.post_api_request(**kw,response_model="manual")
+        with patch.object(plugin,"store_latest") as store:
+            plugin.post_llm_call(**key)
+        rec=store.call_args.args[1]["recommended"]
+        self.assertEqual((rec["provider"],rec["model"],rec["effort"]),("gemini","flash","none"))
 
     def test_auto_pins_and_preserves_original(self):
         self.verify_first()
