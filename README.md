@@ -18,7 +18,13 @@ Hermes >= 0.23.5, Python >= 3.11, and [Ollaya](https://ollaya.dev/) running on t
 
 ## Installation
 
-[**Install in Hermes**](hermes://plugin/install?repo=newtonsart/ollaya-router&enable=1) — opens the native Desktop confirmation dialog, where you can select the agent and Desktop components separately. If the link is unavailable, use Capabilities → Plugins → Install from Git with this repository URL.
+[**Install in Hermes**](hermes://plugin/install?repo=newtonsart/ollaya-router&enable=1) — opens the native Desktop confirmation dialog, where you can select the agent and Desktop components separately. GitHub may strip custom protocol links; copy the URI below and open it with your system (on Windows, paste it into Win + R):
+
+```text
+hermes://plugin/install?repo=newtonsart/ollaya-router&enable=1
+```
+
+Alternatively, use Capabilities → Plugins → Install from Git and paste the repository URL.
 
 ```bash
 hermes plugins install https://github.com/newtonsart/ollaya-router
