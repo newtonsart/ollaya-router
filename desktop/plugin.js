@@ -44,7 +44,7 @@ export default {
         const provider=rec.provider||data.provider;
         menuDispose=ctx.register({id:'suggested-model',area:MODEL_MENU_ROW_AREA,data:{
           decorate:row=>row.provider===provider&&row.model===rec.model?
-            {badge:(rec.confidence==='tentative'?'Shadow? ':'Shadow: ')+rec.effort}:null
+            {badge:(rec.confidence==='tentative'?'Last turn · Shadow? ':'Last turn · Shadow: ')+rec.effort}:null
         }});
       }
     }
@@ -148,9 +148,10 @@ export default {
       if(!r?.actual)return s.data.mode==='shadow'?h('span',{className:'px-1 text-xs text-(--ui-text-tertiary)'},'Shadow: awaiting recommendation'):null;
       const actual=(r.actual.confirmed?'Used: ':'Requested: ')+format(r.actual);
       const suggestion=shadowText(r);
-      const title=actual+(suggestion?'\n'+suggestion:'');
+      const title='Last completed turn: '+actual+(suggestion?'\n'+suggestion:'');
       return h('span',{title,'aria-label':title,
         className:'inline-flex shrink-0 items-center gap-x-2 px-1 text-[0.6875rem] text-(--ui-text-secondary)'},
+        h('span',{className:'whitespace-nowrap'},'Last turn ·'),
         suggestion?h('span',{className:'whitespace-nowrap'},suggestion):null,
         h('span',{className:'whitespace-nowrap'},actual));
     }

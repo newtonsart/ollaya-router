@@ -29,7 +29,6 @@ PANELS={
  "research":("livebench_research",),
  "reasoning":("livebench_reasoning","epoch_arc_agi_2","epoch_dtbench","epoch_lmca"),
  "tools":("livebench_browser","bfcl_overall_accuracy","toolathlon_verified_pass1","aa_tau2","bh_automation_1_0_6"),
- "context":("aa_long_context_reasoning","bh_lcr_1_1"),
  "writing":("arena_creative_writing_elo",),
  "conversation":("arena_text_elo",),
 }
@@ -96,7 +95,6 @@ HEAVEN_METRICS={
     "aa-scicode::1.0.1":"bh_scicode_1_0_1",
     "aa-terminal-bench::4.0-upstream-timeouts":"bh_terminal_4_timeouts",
     "aa-automationbench::1.0.6":"bh_automation_1_0_6",
-    "aa-lcr::1.1":"bh_lcr_1_1",
 }
 
 def parse_heaven(payload):

@@ -53,6 +53,7 @@ test("Shadow exposes actual and recommended model/effort visibly, not only in a 
   assert.match(text,/gpt-6-luna.*medium/);
   assert.match(text,/gpt-6\.2-sol.*high/);
   assert.match(text,/tentative/i);
+  assert.match(text,/Last turn/);
 });
 test("Shadow explicitly displays a missing recommendation",async()=>{
   const slots=await load({mode:"shadow",actual,recommended:null});
@@ -69,6 +70,7 @@ test("One routing control groups mode with decision model and model menu marks t
   assert.ok(contribution);
   const row=contribution.data.decorate({provider:"openai-codex",model:"gpt-6.2-sol",label:"Sol"});
   assert.match(row.badge,/high/);
+  assert.match(row.badge,/Last turn/);
   assert.equal(contribution.data.decorate({provider:"other",model:"gpt-6.2-sol",label:"Sol"}),null);
 });
 

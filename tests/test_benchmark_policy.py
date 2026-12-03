@@ -209,3 +209,25 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(normalized["difficulty"]["value"],"simple")
         with self.assertRaises(ValueError):
             client.normalize({**response,"state_truncated":True},q)
+
+    def test_context_is_only_a_native_capability_constraint(self):
+        from benchmark_test_plugin.benchmark_policy import requirements
+        a=answer(context="long")
+        self.assertNotIn("context",requirements(a,self.cfg)[1])
+        p=profile(.95)
+        p["base"]["aa_long_context_reasoning"]=[.01]
+        r=profile(.8)
+        r["base"]["aa_long_context_reasoning"]=[1.]
+        models=[{**model("a","p"),"native_context":1},model("b","q")]
+        d=self.route({"x/a":p,"y/b":r},models,a)
+        self.assertEqual(d["model"],"b")
+        self.assertNotIn("context",d["benchmark_metrics"])
+        models[0]["native_context"]=2
+        d=self.route({"x/a":p,"y/b":r},models,a)
+        self.assertEqual(d["model"],"a")
+
+    def test_no_context_metrics_in_catalog_panel(self):
+        from benchmark_test_plugin.evidence import PANELS,METRICS,HEAVEN_METRICS
+        self.assertEqual(len(PANELS),7)
+        self.assertNotIn("aa_long_context_reasoning",METRICS)
+        self.assertNotIn("aa-lcr::1.1",HEAVEN_METRICS)

@@ -366,5 +366,25 @@ class RouterTest(unittest.TestCase):
             self.assertEqual(ui.latest("session-128"), {"i": 128})
             self.assertNotIn(b"session-128", (Path(tmp) / "ui-state.sqlite").read_bytes())
 
+
+    def test_shadow_classifies_once_across_tool_loop(self):
+        key=dict(session_id="test",turn_id="tool-loop")
+        with patch.object(plugin,"config",return_value=self.cfg), \
+             patch.object(plugin,"runtime_ready",return_value=True), \
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify, \
+             patch.object(plugin,"store_latest") as store:
+            plugin.pre_llm_call(**key,user_message="Look up records")
+            for i in range(3):
+                plugin.pre_llm_call(**key,user_message="Look up records")
+                kw=dict(**key,provider="openai-codex",model="manual",api_mode="codex_responses",
+                        request={"model":"manual","reasoning":{"effort":"medium"}},api_request_id=str(i))
+                self.assertIsNone(plugin.llm_request(**kw))
+                plugin.post_api_request(**kw,response_model="manual")
+                store.assert_not_called()
+            self.assertEqual(classify.call_count,1)
+            plugin.post_llm_call(**key)
+            store.assert_called_once()
+            self.assertEqual(store.call_args.args[1]["actual"]["model"],"manual")
+
 if __name__ == "__main__":
     unittest.main()

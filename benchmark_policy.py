@@ -32,7 +32,7 @@ def requirements(a,cfg):
     if tools:
         w["tools"]=tools/2
         if tools==2: w["agentic"]=max(w.get("agentic",0),.5)
-    if context: w["context"]=context/2
+    # Context is an eligibility constraint, not a comparative quality score.
     tolerance=.12 if complexity<=1 and risk==0 else .06 if complexity<=2 and risk<2 else .025
     return task,w,complexity,tools,context,tolerance
 
