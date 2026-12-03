@@ -3,6 +3,14 @@ import {createElement as h,useSyncExternalStore} from 'react';
 
 const labels={off:'Manual',shadow:'Shadow',auto:'Auto'};
 const format=m=>m?.model?(m.model+(m.effort?' · '+m.effort:'')):'—';
+function shadowText(r){
+  if(r?.mode!=='shadow')return '';
+  if(r.recommended)return (r.recommended.confidence==='tentative'?'Shadow (tentative): ':'Shadow: ')+format(r.recommended);
+  if(r.recommendation_status==='pending')return 'Shadow: calculating…';
+  if(r.recommendation_status==='busy')return 'Shadow: classifier busy';
+  if(r.recommendation_status==='unavailable')return 'Shadow: classifier unavailable';
+  return 'Shadow: no recommendation';
+}
 
 export default {
   id:'ollaya-router',
@@ -51,16 +59,20 @@ export default {
         const id=get(host.state.focusedSessionId)||'';
         const stored=get(host.state.focusedStoredSessionId)||'';
         const data=await ctx.rest('/state?session_id='+encodeURIComponent(id)+'&stored_session_id='+encodeURIComponent(stored),{timeoutMs:5000});
-        if(seq===epoch&&route===scope())publish({data,loading:false,error:null});
+        if(seq===epoch&&route===scope()){
+          publish({data,loading:false,error:null});
+          // Events are best-effort across remote plugin hosts; only poll while a job is pending.
+          if(data?.latest?.recommendation_status==='pending')schedule(false,1500);
+        }
       }catch{
         if(seq===epoch&&route===scope())publish({data:null,loading:false,error:'Ollaya unavailable for this profile'});
       }
     }
-    function schedule(clear=false){
+    function schedule(clear=false,delay=80){
       if(disposed)return;
       if(clear){++epoch;publish({data:null,loading:true,error:null});}
       if(cancel)cancel();
-      cancel=ctx.setTimeout(()=>{cancel=null;void refresh();},80);
+      cancel=ctx.setTimeout(()=>{cancel=null;void refresh();},delay);
     }
     async function change(path,body){
       if(snapshot.saving||!snapshot.data)return;
@@ -113,16 +125,14 @@ export default {
           h('p',{className:'text-xs text-(--ui-text-tertiary)'},s.data.runtime_ready?'Applies to the next turn.':'Local Ollaya model unavailable.'),
           s.data.latest?.actual?h('div',{className:'space-y-1 border-t border-(--ui-stroke-secondary) pt-2 text-xs'},
             h('div',null,'Last turn: '+format(s.data.latest.actual)),
-            s.data.latest.mode==='shadow'?h('div',null,s.data.latest.recommended?'Shadow: '+format(s.data.latest.recommended)+(s.data.latest.recommended.confidence==='tentative'?' (tentative)':''):'Shadow: no recommendation'):null):null));
+            s.data.latest.mode==='shadow'?h('div',null,shadowText(s.data.latest)):null):null));
     }
     function LastRoute(){
       const s=useState(),r=s.data?.latest;
       if(!s.data||s.data.mode==='off')return null;
       if(!r?.actual)return s.data.mode==='shadow'?h('span',{className:'px-1 text-xs text-(--ui-text-tertiary)'},'Shadow: awaiting recommendation'):null;
       const actual=(r.actual.confirmed?'Used: ':'Requested: ')+format(r.actual);
-      const suggestion=r.mode==='shadow'?(r.recommended?
-        (r.recommended.confidence==='tentative'?'Shadow (tentative): ':'Shadow: ')+format(r.recommended):
-        'Shadow: no recommendation'):'';
+      const suggestion=shadowText(r);
       const title=actual+(suggestion?'\n'+suggestion:'');
       return h('span',{title,'aria-label':title,
         className:'inline-flex shrink-0 items-center gap-x-2 px-1 text-[0.6875rem] text-(--ui-text-secondary)'},

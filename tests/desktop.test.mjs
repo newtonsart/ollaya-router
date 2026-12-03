@@ -13,10 +13,10 @@ async function load(latest) {
   const ctx={
     register(c){slots.set(c.id,c);return ()=>slots.delete(c.id);},
     onDispose(){}, onEvent(){},
-    setTimeout(fn){pending=fn;return ()=>{};},
+    setTimeout(fn){pending=fn;return ()=>{if(pending===fn)pending=null;};},
     rest:async()=>({mode:"shadow",runtime_ready:true,auto_ready:false,
       provider:"openai-codex",decision_model:"laya:multilingual",
-      decision_models:["laya:multilingual"],latest})
+      decision_models:["laya:multilingual"],latest:typeof latest==="function"?latest():latest})
   };
   const host={state:{gateway:atom("open"),connectionId:atom("local"),profile:atom("default"),
     focusedSessionId:atom("s"),focusedStoredSessionId:atom("s"),
@@ -27,8 +27,14 @@ async function load(latest) {
     useSyncExternalStore:(_,get)=>get()};
   runInNewContext(source,sandbox);
   sandbox.plugin.register(ctx);
-  pending();
-  await new Promise(setImmediate);
+  slots.advance=async()=>{
+    assert.ok(pending,"pending classification needs a refresh even without an event");
+    const fn=pending;
+    pending=null;
+    fn();
+    await new Promise(setImmediate);
+  };
+  await slots.advance();
   return slots;
 }
 function visible(node) {
@@ -64,4 +70,17 @@ test("One routing control groups mode with decision model and model menu marks t
   const row=contribution.data.decorate({provider:"openai-codex",model:"gpt-6.2-sol",label:"Sol"});
   assert.match(row.badge,/high/);
   assert.equal(contribution.data.decorate({provider:"other",model:"gpt-6.2-sol",label:"Sol"}),null);
+});
+
+test("Shadow shows classification pending rather than an absent recommendation",async()=>{
+  const slots=await load({mode:"shadow",actual,recommended:null,recommendation_status:"pending"});
+  assert.match(visible(slots.get("last-route").render()),/calculating/i);
+});
+
+test("A pending recommendation refreshes until ready even without an event",async()=>{
+  let latest={mode:"shadow",actual,recommended:null,recommendation_status:"pending"};
+  const slots=await load(()=>latest);
+  latest={mode:"shadow",actual,recommended,recommendation_status:"ready"};
+  await slots.advance();
+  assert.match(visible(slots.get("last-route").render()),/gpt-6\.2-sol.*high/);
 });

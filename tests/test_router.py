@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,7 @@ plugin = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = plugin
 spec.loader.exec_module(plugin)
 ui = sys.modules[spec.name + ".ui_state"]
+real_start_shadow = plugin.start_shadow
 
 def answers(**overrides):
     values = dict(reasoning="none", task="conversation", precision="normal",
@@ -24,6 +27,12 @@ class RouterTest(unittest.TestCase):
         self.cfg = json.loads((ROOT / "router.defaults.json").read_text())
         self.cfg["mode"] = "shadow"
         plugin.TURNS.clear()
+        self.inline = patch.object(plugin, "start_shadow", side_effect=lambda k,t,h: plugin.finish_shadow(k,t,h))
+        self.inline.start()
+        self.addCleanup(self.inline.stop)
+        self.quota = patch.object(plugin, "quota_remaining", return_value=84)
+        self.quota.start()
+        self.addCleanup(self.quota.stop)
 
     def tearDown(self):
         plugin.TURNS.clear()
@@ -190,6 +199,76 @@ class RouterTest(unittest.TestCase):
             plugin.post_llm_call(**key)
         store.assert_called_once()
         self.assertIsNone(store.call_args.args[1]["recommended"])
+
+    def test_shadow_returns_before_classification_and_updates_completed_turn(self):
+        started, release, returned = threading.Event(), threading.Event(), threading.Event()
+        key = dict(session_id="async", turn_id="one")
+        def delayed(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            return {"answers": answers(), "ms": 100}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ui, "data_dir", return_value=Path(tmp)), \
+             patch.object(plugin, "config", return_value=self.cfg), \
+             patch.object(plugin, "runtime_ready", return_value=True), \
+             patch.object(plugin, "quota_remaining", return_value=84), \
+             patch.object(plugin, "classify", side_effect=delayed) as classify, \
+             patch.object(plugin, "start_shadow", real_start_shadow):
+            def pre():
+                plugin.pre_llm_call(**key, user_message="Hello")
+                returned.set()
+            thread = threading.Thread(target=pre)
+            thread.start()
+            try:
+                self.assertTrue(started.wait(1))
+                self.assertEqual(classify.call_args.kwargs["timeout"],45)
+                self.assertTrue(returned.wait(1), "Shadow blocked Hermes while classifying")
+                kw = dict(**key, provider="openai-codex", model="manual", api_mode="codex_responses",
+                          request={"model": "manual", "reasoning": {"effort": "medium"}}, api_request_id="1")
+                self.assertIsNone(plugin.llm_request(**kw))
+                plugin.post_api_request(**kw, response_model="manual")
+                plugin.post_llm_call(**key)
+                pending = ui.latest("async")
+                self.assertEqual(pending["recommendation_status"], "pending")
+                self.assertEqual(pending["actual"]["effort"], "medium")
+                release.set()
+                deadline = time.monotonic()+2
+                while time.monotonic()<deadline:
+                    latest = ui.latest("async")
+                    if latest["recommendation_status"]!="pending": break
+                    time.sleep(.01)
+                self.assertEqual(latest["recommendation_status"], "ready")
+                self.assertEqual(latest["recommended"]["model"], "gpt-6-luna")
+                self.assertEqual(latest["recommended"]["effort"], "none")
+                self.assertEqual(latest["timestamp"], pending["timestamp"])
+            finally:
+                release.set()
+                thread.join(2)
+
+    def test_late_result_does_not_replace_newer_turn(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ui, "data_dir", return_value=Path(tmp)):
+            ui.store_latest("test", {"turn_token":"old", "recommended":None})
+            ui.store_latest("test", {"turn_token":"new", "recommended":None})
+            self.assertFalse(ui.update_latest("test", "old", {"turn_token":"old", "recommended":{"model":"old"}}))
+            self.assertEqual(ui.latest("test")["turn_token"], "new")
+            self.assertTrue(ui.update_latest("test", "new", {"turn_token":"new", "recommended":{"model":"new"}}))
+            self.assertEqual(ui.latest("test")["recommended"]["model"], "new")
+
+    def test_pending_result_expires_after_restart(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ui, "data_dir", return_value=Path(tmp)):
+            ui.store_latest("test", {"recommendation_status":"pending","timestamp":time.time()-70})
+            self.assertEqual(ui.latest("test")["recommendation_status"],"unavailable")
+
+    def test_shadow_worker_busy_does_not_start_another_inference(self):
+        key=("test","busy")
+        turn={"cfg":self.cfg,"status":"unavailable"}
+        self.assertTrue(plugin.SHADOW_SLOT.acquire(blocking=False))
+        try:
+            with patch.object(plugin,"classify") as classify:
+                real_start_shadow(key,turn,[])
+                classify.assert_not_called()
+            self.assertEqual(turn["status"],"busy")
+        finally:
+            plugin.SHADOW_SLOT.release()
 
     def test_unmatched_request_not_recorded(self):
         key, kw, _ = self.turn()

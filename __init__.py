@@ -1,15 +1,19 @@
 """Native Hermes plugin: independent model/effort selection, local inference."""
-import logging,math,threading,time
+import logging,math,threading,time,uuid
 from collections import OrderedDict
+from contextvars import copy_context
 from pathlib import Path
 from .policy import choose
 from .worker import classify
-from .ui_state import store_latest, auto_ready, runtime_ready, config, set_mode, set_decision_model, data_dir
+from .ui_state import store_latest, update_latest, auto_ready, runtime_ready, config, set_mode, set_decision_model, data_dir
 from .ollaya_client import models
 ROOT=Path(__file__).resolve().parent
 LOG=logging.getLogger(__name__)
 LOCK=threading.RLock()
 TURNS=OrderedDict()
+SHADOW_SLOT=threading.BoundedSemaphore(1)
+SHADOW_TIMEOUT=45
+EVENT_CTX=None
 
 def key(kw):
     sid,tid=kw.get("session_id"),kw.get("turn_id")
@@ -26,9 +30,10 @@ def pre_llm_call(**kw):
         if cfg["mode"]=="auto" and not auto_ready(cfg): return
         with LOCK:
             if k in TURNS: return
-            TURNS[k]={"cfg":cfg,"result":None,"evaluated":False,"decision":None}
+            turn={"cfg":cfg,"result":None,"evaluated":False,"decision":None,
+                  "token":uuid.uuid4().hex,"status":"unavailable"}
+            TURNS[k]=turn
             while len(TURNS)>128: TURNS.popitem(last=False)
-        if not runtime_ready(cfg): return
         history=[]
         for m in (kw.get("conversation_history") or [])[-6:]:
             if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str):
@@ -36,16 +41,19 @@ def pre_llm_call(**kw):
         if history and history[-1]["role"]=="user" and history[-1]["content"]==msg[-700:]:
             history.pop()
         history.append({"role":"user","content":msg[-4500:]})
+        if cfg["mode"]=="shadow":
+            start_shadow(k,turn,history)
+            return
+        if not runtime_ready(cfg): return
         result=classify(history,cfg["decision_model"])
         if result is not None:
             with LOCK:
-                if k in TURNS: TURNS[k]["result"]=result
+                if TURNS.get(k) is turn: turn["result"]=result
     except Exception as exc:
         LOG.warning("Ollaya pre-turn skipped (%s)",type(exc).__name__)
 
 # Public Hermes usage facade. Fetch asynchronously, cache briefly per profile.
 # Unknown account quota never becomes an invented number.
-from contextvars import copy_context
 QUOTA={}
 QUOTA_LOCK=threading.Lock()
 
@@ -77,6 +85,68 @@ def quota_remaining(provider,base_url=None):
     threading.Thread(target=lambda:ctx.run(refresh),daemon=True,name="ollaya-quota").start()
     return None
 
+def start_shadow(k,turn,history):
+    # One local inference at a time: no unbounded worker queue.
+    if not SHADOW_SLOT.acquire(blocking=False):
+        turn["status"]="busy"
+        return
+    turn["status"]="pending"
+    ctx=copy_context()
+    def work():
+        try:
+            ctx.run(finish_shadow,k,turn,history)
+        finally:
+            SHADOW_SLOT.release()
+    try:
+        threading.Thread(target=work,daemon=True,name="ollaya-shadow").start()
+    except Exception:
+        SHADOW_SLOT.release()
+        turn["status"]="unavailable"
+        raise
+
+def finish_shadow(k,turn,history):
+    cfg=turn["cfg"]
+    decision=None
+    status="unavailable"
+    try:
+        if runtime_ready(cfg):
+            result=classify(history,cfg["decision_model"],timeout=SHADOW_TIMEOUT)
+            if result is not None:
+                efforts={m["id"]:m.get("efforts",[]) for m in cfg["models"]}
+                decision=choose(result["answers"],cfg,cfg["provider"],"",lambda model:efforts.get(model,[]),
+                                quota_remaining(cfg["provider"]),active=False)
+                status="ready" if decision else "no_route"
+    except Exception as exc:
+        LOG.warning("Ollaya Shadow skipped (%s)",type(exc).__name__)
+    updated=False
+    try:
+        with LOCK:
+            if TURNS.get(k) is not turn: return
+            turn.update(decision=decision,status=status)
+            record=turn.get("record")
+            if record is not None:
+                try:
+                    updated=update_latest(k[0],turn["token"],
+                        {**record,"recommended":recommendation(decision),"recommendation_status":status})
+                finally:
+                    TURNS.pop(k,None)
+    except Exception as exc:
+        LOG.warning("Ollaya late UI update unavailable (%s)",type(exc).__name__)
+    if updated: notify(k[0])
+
+def recommendation(decision):
+    return {"model":decision["model"],"effort":decision["effort"],
+            "verified":decision["verified_model"],"confidence":decision["confidence"]} if decision else None
+
+def notify(session_id):
+    try:
+        if EVENT_CTX and hasattr(EVENT_CTX,"emit_to_session"):
+            if EVENT_CTX.emit_to_session(session_id,"updated",{"session_id":session_id}): return
+        from hermes_cli.plugin_events import broadcast_plugin_event
+        broadcast_plugin_event("ollaya-router","updated",{"session_id":session_id})
+    except Exception:
+        pass
+
 def audit(record):
     # The latest-turn readout is persisted separately, without prompts.
     # Detailed classifications are not retained by default.
@@ -95,7 +165,7 @@ def llm_request(**kw):
             if not provider: return None
             request=kw.get("request")
             if not isinstance(request,dict) or not kw.get("api_request_id"): return None
-            if not turn["evaluated"] and turn["result"] is not None:
+            if cfg["mode"]=="auto" and not turn["evaluated"] and turn["result"] is not None:
                 candidate_provider=cfg["provider"]
                 remaining=quota_remaining(candidate_provider,kw.get("base_url") if provider==candidate_provider else None)
                 result=turn["result"]
@@ -154,18 +224,24 @@ def post_api_request(**kw):
 
 def post_llm_call(**kw):
     try:
+        k=key(kw)
         with LOCK:
-            turn=TURNS.pop(key(kw),None)
-        if not turn or not turn.get("actual"): return
-        d=turn.get("decision")
-        recommendation={"model":d["model"],"effort":d["effort"],"verified":d["verified_model"],"confidence":d["confidence"]} if d else None
-        store_latest(str(kw.get("session_id") or ""),{"mode":turn["cfg"]["mode"],
-                     "decision_model":turn["cfg"]["decision_model"],"actual":turn["actual"],"recommended":recommendation,"timestamp":time.time()})
-        try:
-            from hermes_cli.plugin_events import broadcast_plugin_event
-            broadcast_plugin_event("ollaya-router","updated",{"session_id":kw.get("session_id")})
-        except Exception:
-            pass
+            turn=TURNS.get(k)
+            if not turn: return
+            if not turn.get("actual"):
+                TURNS.pop(k,None)
+                return
+            d=turn.get("decision")
+            status=turn["status"] if turn["cfg"]["mode"]=="shadow" else ("ready" if d else "no_route")
+            record={"mode":turn["cfg"]["mode"],"decision_model":turn["cfg"]["decision_model"],
+                    "actual":turn["actual"],"recommended":recommendation(d),"timestamp":time.time(),
+                    "turn_token":turn["token"],"recommendation_status":status}
+            store_latest(k[0],record)
+            if status=="pending":
+                turn["record"]=record
+            else:
+                TURNS.pop(k,None)
+        notify(k[0])
     except Exception:
         LOG.warning("Ollaya UI metadata unavailable")
 
@@ -193,6 +269,8 @@ def router_command(raw_args):
         return str(exc)
 
 def register(ctx):
+    global EVENT_CTX
+    EVENT_CTX=ctx
     ctx.register_hook("pre_llm_call",pre_llm_call)
     ctx.register_middleware("llm_request",llm_request)
     ctx.register_hook("post_api_request",post_api_request)

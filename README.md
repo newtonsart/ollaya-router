@@ -2,12 +2,12 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.4.1).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.4.2).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
 - Local decision inference through Ollaya; choose any compatible installed model. Model selection and thinking are independent. Intent and reasoning signals are compared before automatic routing.
-- Shadow suggests a route without calling a second LLM or modifying the chosen model.
+- Shadow suggests a route in the background without blocking the chosen LLM or modifying its request. It uses a 45-second local classification timeout and one active classifier per plugin process; Desktop displays pending, busy, unavailable, or completed recommendations.
 - Native Hermes hooks, middleware, slash commands and optional Desktop SDK controls.
 - Ollaya manages model loading, hardware and memory; requests use a 60-second keep-alive and fail open.
 - Read-only quota awareness through Hermes's public usage API.
@@ -39,12 +39,12 @@ Start a chat and run `/router shadow`. Installation starts in Manual. If setup i
 | Mode | Behavior |
 |---|---|
 | Manual | No classification or routing changes. |
-| Shadow | Recommends a route but respects the selected model and thinking. |
+| Shadow | Classifies in the background; always respects the selected model and thinking. |
 | Auto | Experimental; only verified same-provider Codex Responses combinations. |
 
 Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
 
-For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the last turn's actual model and effort alongside the Shadow suggestion (or explicitly says no recommendation). The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
+For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the last turn's actual model and effort alongside the Shadow suggestion (or its pending/unavailable status). A late result only updates the same turn; the UI refreshes while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
 
 ## Configuration and limitations
 

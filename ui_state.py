@@ -81,13 +81,27 @@ def store_latest(session_id,record):
                    (session_key(session_id),time.time(),json.dumps(record,separators=(",",":"))))
         db.execute("DELETE FROM latest WHERE session IN (SELECT session FROM latest ORDER BY ts DESC LIMIT -1 OFFSET 128)")
 
+def update_latest(session_id,turn_token,record):
+    """Update only the completed turn still on screen; never resurrect an old result."""
+    path=data_dir()/"ui-state.sqlite"
+    if not session_id or not path.is_file():
+        return False
+    with closing(sqlite3.connect(path,timeout=1)) as db, db:
+        cursor=db.execute("UPDATE latest SET data=? WHERE session=? AND json_extract(data, '$.turn_token')=?",
+                          (json.dumps(record,separators=(",",":")),session_key(session_id),turn_token))
+        return cursor.rowcount==1
+
 def latest(session_id):
     path=data_dir()/"ui-state.sqlite"
     if not session_id or not path.is_file():
         return None
     with closing(sqlite3.connect(path,timeout=1)) as db:
         row=db.execute("SELECT data FROM latest WHERE session=?",(session_key(session_id),)).fetchone()
-    return json.loads(row[0]) if row else None
+    record=json.loads(row[0]) if row else None
+    # A restarted gateway cannot finish its previous background job.
+    if record and record.get("recommendation_status")=="pending" and time.time()-record.get("timestamp",0)>65:
+        record["recommendation_status"]="unavailable"
+    return record
 
 def state(session_id=""):
     cfg=config()
