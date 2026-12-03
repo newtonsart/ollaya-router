@@ -156,7 +156,7 @@ def recommendation(decision):
     if not decision: return None
     rec={"model":decision["model"],"effort":decision["effort"],
          "verified":decision["verified_model"],"confidence":decision["confidence"]}
-    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source","benchmark_score","benchmark_coverage","benchmark_date","benchmark_source","benchmark_metrics","effort_evidence") if k in decision})
+    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source","benchmark_score","benchmark_coverage","benchmark_date","benchmark_source","benchmark_metrics","effort_evidence","benchmark_source_dates","effort_coverage","quality_required","quality_basis","effective_cost_proxy","cost_basis","complexity","candidate_count","effort_metrics","effort_score","model_proxy_metrics") if k in decision})
     return rec
 
 def notify(session_id):
@@ -273,7 +273,7 @@ def router_command(raw_args):
     if value in ("benchmarks","benchmarks refresh"):
         data=load_evidence(force=value.endswith("refresh"))
         if not data: return "Benchmark data unavailable"
-        return f'LLMBenchmark.ai (CC BY 4.0): {len(data["profiles"])} model profiles, data {data["generated_at"]}'
+        return f'{data.get("source","Benchmark data")}: {len(data["profiles"])} model profiles; '+"; ".join(f"{name}: {date}" for name,date in data.get("source_dates",{}).items())
     if value=="catalog" or value.startswith("catalog "):
         cfg=config()
         if not cfg.get("discover_models",True):

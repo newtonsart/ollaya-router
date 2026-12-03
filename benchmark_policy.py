@@ -1,21 +1,27 @@
-"""Benchmark-weighted Shadow routing; legacy verified Auto remains separate."""
+"""Quality-constrained model/effort optimisation (Shadow only)."""
+import math
+from statistics import median
 from .policy import EFFORTS, LEVELS, level, reasoning_requirement
 from .evidence import PANELS, profile_for, SOURCE
 
 TASK_DIM={"conversation":"conversation","writing":"writing","coding":"coding",
           "research":"research","analysis":"reasoning","action":"agentic"}
+MIN_COVERAGE=.65
+MIN_EFFORT_MODEL_COVERAGE=.60
+MIN_JOINT_COVERAGE=.50
+# Explicit last-resort relative resource proxies, not token counts.
+EFFORT_COST=(1.,1.5,2.,3.,5.,8.)
 
 def requirements(a,cfg):
     t=cfg["confidence_threshold"]
-    r,reliable=reasoning_requirement(a,t)
+    r,_=reasoning_requirement(a,t)
     tools=level(a,"tools",LEVELS["tools"],t)
     context=level(a,"context",LEVELS["context"],t)
     risk=level(a,"precision",LEVELS["precision"],t)
-    # Requirements are task-dependent weights, not benchmark-derived model ratings.
+    complexity=max(r,2 if tools==2 or risk==2 else 0)
     task=TASK_DIM[a["task"]["value"]]
     w={task:1.0}
-    probs=a["task"].get("probabilities",{})
-    for k,v in probs.items():
+    for k,v in a["task"].get("probabilities",{}).items():
         if k in TASK_DIM and k!=a["task"]["value"] and v>=.25:
             w[TASK_DIM[k]]=max(w.get(TASK_DIM[k],0),v)
     if r: w["reasoning"]=max(w.get("reasoning",0),r/5)
@@ -23,22 +29,122 @@ def requirements(a,cfg):
         w["tools"]=tools/2
         if tools==2: w["agentic"]=max(w.get("agentic",0),.5)
     if context: w["context"]=context/2
-    if risk==2 or tools==2: r=max(r,2)
-    # A wider quality tolerance for simple requests avoids always picking flagship.
-    tolerance=.12 if r<=1 and risk==0 else .06 if r<=2 and risk<2 else .025
-    return task,w,r,tools,context,tolerance
+    tolerance=.12 if complexity<=1 and risk==0 else .06 if complexity<=2 and risk<2 else .025
+    return task,w,complexity,tools,context,tolerance
+
+def coverage(weights,panel):
+    return sum(weights[d] for d in panel)/sum(weights.values())
 
 def quality(weights,panel,measurements):
-    """Same metric per dimension for all contenders; never replace missing with zero."""
-    total=sum(weights.values())
     present={d:measurements[m][0] for d,m in panel.items() if m in measurements}
-    coverage=sum(weights[d] for d in present)/total
-    if not present: return None,coverage
-    return sum(weights[d]*v for d,v in present.items())/sum(weights[d] for d in present),coverage
+    if not present: return None,0.
+    return sum(weights[d]*v for d,v in present.items())/sum(weights[d] for d in present),coverage(weights,present)
+
+def effort_value(profile,metric,effort):
+    """Exact observation or explicitly estimated interpolation; never extrapolate."""
+    known={EFFORTS.index(e):v[metric][0] for e,v in profile.get("efforts",{}).items()
+           if e in EFFORTS and metric in v}
+    i=EFFORTS.index(effort)
+    if i in known: return known[i],"measured"
+    lower=[x for x in known if x<i]
+    upper=[x for x in known if x>i]
+    if not lower or not upper: return None,None
+    lo,hi=max(lower),min(upper)
+    return known[lo]+(known[hi]-known[lo])*(i-lo)/(hi-lo),"interpolated"
+
+def has_curve(p,metric,efforts):
+    return sum(metric in p.get("efforts",{}).get(e,{}) for e in efforts)>=min(2,len(efforts))
+
+def base_panel(eligible,task,weights):
+    """One common primary metric and compatible secondary metrics."""
+    rows=list(eligible)
+    panel={}
+    for d in [task]+sorted((d for d in weights if d!=task),key=lambda d:(-weights[d],d)):
+        options=[(i,metric,[row for row in rows if metric in row[1]["base"]])
+                 for i,metric in enumerate(PANELS[d])]
+        _,metric,present=max(options,key=lambda x:(len(x[2]),-x[0]))
+        if not present:
+            if d==task: return {},[]
+            continue
+        if d!=task and len(present)<math.ceil(.60*len(rows)): continue
+        panel[d]=metric
+        rows=present
+    return panel,rows
+
+def joint_panel(rows,task,weights,base):
+    """Require a comparable primary effort curve and majority model coverage.
+
+    A secondary reasoning score alone cannot justify reducing thinking on an
+    agentic/coding task whose primary benchmark is only a model-level proxy.
+    """
+    needed=max(1,math.ceil(MIN_EFFORT_MODEL_COVERAGE*len(rows)))
+    exact={}
+    pool=list(rows)
+    for d in [task]+sorted((d for d in base if d!=task),key=lambda d:(-weights[d],d)):
+        options=[(i,metric,[row for row in pool if has_curve(row[1],metric,row[3])])
+                 for i,metric in enumerate(PANELS[d])]
+        _,metric,present=max(options,key=lambda x:(len(x[2]),-x[0]))
+        if len(present)<needed:
+            if d==task: return {},[]
+            continue
+        exact[d]=metric
+        pool=present
+    if task not in exact or coverage(weights,exact)<MIN_JOINT_COVERAGE:
+        return {},[]
+    return exact,pool
+
+def fallback_efforts(p,task,efforts,complexity,tolerance):
+    """Use a primary-task curve locally; otherwise an explicit complexity estimate.
+
+    Local curves cannot be interpreted as a common cross-model effort score.
+    """
+    options=[(sum(metric in p.get("efforts",{}).get(e,{}) for e in efforts),-i,metric)
+             for i,metric in enumerate(PANELS[task])]
+    count,_,metric=max(options)
+    if count>=2:
+        measured=[(e,*effort_value(p,metric,e)) for e in efforts]
+        measured=[(e,v,k) for e,v,k in measured if k]
+        best=max(v for e,v,k in measured)
+        return [(e,"within_model_"+k,metric,v) for e,v,k in measured if v+1e-12>=best-tolerance]
+    effort=min(efforts,key=lambda e:(abs(EFFORTS.index(e)-complexity),-EFFORTS.index(e)))
+    return [(effort,"complexity_fallback",None,None)]
+
+def cost_factors(profiles):
+    """Paired, same-suite token ratios; no training or per-model hard-coded ranking."""
+    ratios={e:{} for e in EFFORTS}
+    for p in profiles:
+        usage=p.get("token_usage",{})
+        low=usage.get("low")
+        if not low or low.get("output",0)<=0: continue
+        for e,v in usage.items():
+            if e in ratios and v.get("suite")==low.get("suite") and v.get("output",0)>0:
+                ratios[e].setdefault(low["suite"],[]).append(v["output"]/low["output"])
+    factors={}
+    for i,e in enumerate(EFFORTS):
+        paired=max(ratios[e].values(),key=len,default=[])
+        if len(paired)>=3:
+            factors[e]=(max(.25,median(paired))*EFFORT_COST[1],"paired_effort_proxy")
+        else:
+            factors[e]=(EFFORT_COST[i],"ordinal_effort_proxy")
+    return factors
+
+def resource_cost(m,p,effort,quota,factor):
+    billing=m.get("billing","unknown")
+    band=0 if billing in ("included","free","local") else 1 if billing=="metered" else 2
+    price=p.get("reference_output_price")
+    if band==1:
+        inp,out=m.get("input_price"),m.get("output_price")
+        price=inp+out if inp is not None and out is not None else None
+    if billing=="free": price=0.
+    known_quota=quota is not None or billing in ("free","local","metered")
+    scarcity=100/quota if quota is not None else 1.
+    known_price=isinstance(price,(int,float)) and math.isfinite(price) and price>=0
+    cost=price*factor*scarcity if known_price else None
+    return (band,not known_quota,not known_price,cost if cost is not None else math.inf),cost
 
 def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
     if not evidence: return None
-    task,weights,r,tools,context,tolerance=requirements(a,cfg)
+    task,weights,complexity,tools,context,tolerance=requirements(a,cfg)
     eligible=[]
     for m in catalog.get("models",[]):
         quota=m.get("quota")
@@ -47,67 +153,72 @@ def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
         if quota is not None and not 0<quota<=100: continue
         if m.get("native_tools",m.get("tools",0))<tools: continue
         if m.get("native_context",m.get("context",0))<context: continue
-        efforts=[e for e in m.get("efforts",[]) if e in EFFORTS and EFFORTS.index(e)>=r]
+        efforts=[e for e in EFFORTS if e in m.get("efforts",[])]
         if not efforts: continue
         p=profile_for(m,evidence["profiles"])
-        if not p: continue
-        eligible.append((m,p,quota,efforts))
+        if p: eligible.append((m,p,quota,efforts))
     if not eligible: return None
-    # Prefer the same benchmark across most eligible models. No per-model
-    # benchmark cherry-picking. Missing dimensions are explicitly reported.
-    panel={}
-    for d in weights:
-        counts=[(sum(metric in p["base"] for _,p,_,_ in eligible),-i,metric)
-                for i,metric in enumerate(PANELS[d])]
-        count,_,metric=max(counts)
-        if count: panel[d]=metric
-    if task not in panel: return None
-    candidates=[]
-    for m,p,quota,efforts in eligible:
-        if panel[task] not in p["base"]: continue
-        score,coverage=quality(weights,panel,p["base"])
-        if score is None or coverage<.65: continue
-        candidates.append((m,p,quota,efforts,score,coverage))
-    if not candidates: return None
-    # Compare only a common panel among contenders, so missing values cannot
-    # artificially inflate their average. Report lost coverage.
-    common={d:metric for d,metric in panel.items()
-            if all(metric in p["base"] for _,p,_,_,_,_ in candidates)}
-    if task not in common or sum(weights[d] for d in common)/sum(weights.values())<.65: return None
+    base,models=base_panel(eligible,task,weights)
+    if task not in base or coverage(weights,base)<MIN_COVERAGE: return None
+    exact,pool=joint_panel(models,task,weights,base)
     ranked=[]
-    for m,p,quota,efforts,_,_ in candidates:
-        score,coverage=quality(weights,common,p["base"])
-        effort=min(efforts,key=EFFORTS.index)
-        # Compare actual effort variants only on identical benchmarks for this model.
-        measured=[e for e in efforts if p["efforts"].get(e)]
-        exact={d:metric for d in weights for metric in PANELS[d]
-               if len(measured)>=2 and all(metric in p["efforts"][e] for e in measured)}
-        effort_mode="requirement_floor"
-        # Require the minimum admissible effort to be measured; avoid forcing
-        # costly higher settings just because lower settings lack measurements.
-        if effort in measured and task in exact and len(measured)>=2:
-            scores={e:quality(weights,exact,p["efforts"][e])[0] for e in measured}
-            top=max(scores.values())
-            effort=min((e for e,s in scores.items() if s>=top-tolerance),key=EFFORTS.index)
-            effort_mode="measured_variants"
-        billing=m.get("billing","unknown")
-        band=0 if billing in ("included","free","local") else 1 if billing=="metered" else 2
-        cost=(m.get("input_price") or 0)+(m.get("output_price") or 0) if band==1 else 0
-        # Quotas are percentages of separate pools, not comparable token budgets.
-        # Rank remaining share continuously only among near-quality candidates.
-        scarcity=1-quota/100 if quota is not None else (0 if billing in ("local","free") else 1)
-        reference=p.get("reference_output_price",float("inf"))
-        # For simple tasks prefer the least deliberate effort and public price
-        # proxy before quota; on hard tasks conserve the most scarce pool.
-        # Public API list price is a heuristic, not subscription billing.
-        resources=(EFFORTS.index(effort),reference,scarcity) if r<=1 else (scarcity,EFFORTS.index(effort),reference)
-        ranked.append((m,score,coverage,effort,effort_mode,quota,(band,cost,*resources,-score,m["provider"],m["id"])))
-    top=max(row[1] for row in ranked)
-    m,score,coverage,effort,effort_mode,quota,_=min((x for x in ranked if x[1]>=top-tolerance),key=lambda x:x[-1])
+    if exact:
+        panel={**base,**exact}
+        for m,p,quota,efforts in pool:
+            for effort in efforts:
+                values=dict(p["base"])
+                kinds=[]
+                for metric in exact.values():
+                    val,kind=effort_value(p,metric,effort)
+                    if kind is None: break
+                    values[metric]=[val]
+                    kinds.append(kind)
+                else:
+                    score,cov=quality(weights,panel,values)
+                    if score is not None and cov>=MIN_COVERAGE:
+                        ranked.append((m,p,quota,effort,score,cov,
+                            "interpolated" if "interpolated" in kinds else "measured",
+                            exact,None))
+        # Intersecting effort panels must still leave a comparable majority.
+        if len({(x[0]["provider"],x[0]["id"]) for x in ranked})<math.ceil(MIN_EFFORT_MODEL_COVERAGE*len(models)):
+            ranked=[]
+    if not ranked:
+        # Sparse primary effort evidence: compare model-level proxies fairly,
+        # then consider local primary curves, not unrelated reasoning bonuses.
+        exact={}
+        panel=base
+        for m,p,quota,efforts in models:
+            score,cov=quality(weights,base,p["base"])
+            if score is None or cov<MIN_COVERAGE: continue
+            for effort,kind,metric,value in fallback_efforts(p,task,efforts,complexity,tolerance):
+                ranked.append((m,p,quota,effort,score,cov,kind,{task:metric} if metric else {},value))
+    if not ranked: return None
+    best=max(x[4] for x in ranked)
+    required=max(0.,best-tolerance)
+    shortlist=[x for x in ranked if x[4]+1e-12>=required]
+    factors=cost_factors([p for _,p,_,_ in eligible])
+    # Use measured output tokens only if the entire shortlist shares one suite.
+    # Otherwise use the same paired/ordinal effort proxies for everyone.
+    tokens=[x[1].get("token_usage",{}).get(x[3]) for x in shortlist]
+    comparable=all(t and t.get("output",0)>0 and t.get("suite") for t in tokens) and len({t["suite"] for t in tokens})==1
+    ranked_cost=[]
+    for x,token in zip(shortlist,tokens):
+        m,p,q,e,score,*_=x
+        factor,basis=(token["output"]/1000,"benchmark_output_tokens") if comparable else factors[e]
+        rank,cost=resource_cost(m,p,e,q,factor)
+        ranked_cost.append(((*rank,EFFORTS.index(e),-score,m["provider"],m["id"]),x,cost,basis))
+    _,(m,p,quota,effort,score,cov,kind,effort_metrics,effort_score),cost,cost_basis=min(ranked_cost,key=lambda x:x[0])
     return {"model":m["id"],"provider":m["provider"],"effort":effort,
             "verified_model":False,"confidence":"tentative","quota_remaining_percent":quota,
             "billing":m.get("billing"),"input_price":m.get("input_price"),"output_price":m.get("output_price"),
-            "effort_source":m.get("effort_source"),"policy":"benchmark-weighted-v1",
-            "benchmark_score":round(score,4),"benchmark_coverage":round(coverage,4),
-            "benchmark_date":evidence["generated_at"],"benchmark_source":SOURCE,
-            "benchmark_metrics":common,"effort_evidence":effort_mode}
+            "effort_source":m.get("effort_source"),"policy":"joint-quality-constrained-v2",
+            "benchmark_score":round(score,4),"benchmark_coverage":round(cov,4),
+            "benchmark_date":evidence["generated_at"],"benchmark_source":evidence.get("source",SOURCE),
+            "benchmark_source_dates":evidence.get("source_dates",{}),
+            "benchmark_metrics":panel,"effort_evidence":kind,
+            "effort_coverage":round(coverage(weights,effort_metrics),4),
+            "quality_required":round(required,4),"quality_basis":"joint" if exact else "model_proxy",
+            "effective_cost_proxy":round(cost,6) if cost is not None else None,"cost_basis":cost_basis,
+            "complexity":complexity,"candidate_count":len(ranked),"effort_metrics":effort_metrics,
+            "effort_score":round(effort_score,4) if effort_score is not None else None,
+            "model_proxy_metrics":{d:v for d,v in panel.items() if d not in exact}}

@@ -1,5 +1,8 @@
 import importlib.util
 import sys
+import io
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,8 +12,8 @@ spec=importlib.util.spec_from_file_location("benchmark_test_plugin",ROOT/"__init
 plugin=importlib.util.module_from_spec(spec)
 sys.modules[spec.name]=plugin
 spec.loader.exec_module(plugin)
-from benchmark_test_plugin.evidence import parse, profile_for
-from benchmark_test_plugin.benchmark_policy import choose_benchmark, quality
+from benchmark_test_plugin.evidence import parse, profile_for, parse_heaven, merge_sources
+from benchmark_test_plugin.benchmark_policy import choose_benchmark, quality, effort_value, cost_factors
 
 def answer(**updates):
     values=dict(task="coding",reasoning="low",intent="routine",tools="none",context="short",precision="normal",urgency="normal")
@@ -47,13 +50,13 @@ class BenchmarkTest(unittest.TestCase):
     def test_effort_floor_without_variants(self):
         d=self.route({"x/a":profile(.9)},[model("a","p")])
         self.assertEqual(d["effort"],"low")
-        self.assertEqual(d["effort_evidence"],"requirement_floor")
+        self.assertEqual(d["effort_evidence"],"complexity_fallback")
     def test_exact_variants(self):
         p=profile(.9)
         p["efforts"]={"low":{"cursorbench_4_0_score":[.5]},"medium":{"cursorbench_4_0_score":[.8]},"high":{"cursorbench_4_0_score":[.82]}}
         d=self.route({"x/a":p},[model("a","p")])
         self.assertEqual(d["effort"],"medium")
-        self.assertEqual(d["effort_evidence"],"measured_variants")
+        self.assertEqual(d["effort_evidence"],"measured")
     def test_parse(self):
         rows=[{"modelId":"x/a","metric":"livebench_coding","source":"livebench","unit":"ratio","value":.8,"observedAt":"2026-12-03","sourceUrl":"https://livebench.ai","setting":"High"},
               {"modelId":"x/a","metric":"livebench_coding","source":"livebench","unit":"ratio","value":.4,"observedAt":"2026-12-03","setting":"Low"},
@@ -62,3 +65,125 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(p["efforts"]["low"]["livebench_coding"][0],.4)
         self.assertEqual(p["base"]["livebench_coding"][0],.8)
         self.assertEqual(p["reference_output_price"],2)
+
+    def test_joint_stronger_model_low_beats_weaker_high(self):
+        a,b=profile(.8),profile(.9)
+        for p,values in ((a,(.4,.7,.9)),(b,(.94,.95,.95))):
+            p["efforts"]={e:{"cursorbench_4_0_score":[v]} for e,v in zip(("low","medium","high"),values)}
+        d=self.route({"x/a":a,"y/b":b},[model("a","p"),model("b","q")],
+                     answer(reasoning="high",intent="problem"))
+        self.assertEqual((d["model"],d["effort"]),("b","low"))
+        self.assertEqual(d["quality_basis"],"joint")
+        self.assertGreaterEqual(d["benchmark_score"],d["quality_required"])
+
+    def test_complexity_tightens_quality_requirement(self):
+        p=profile(.8)
+        p["efforts"]={e:{"cursorbench_4_0_score":[v]} for e,v in zip(("low","medium","high"),(.65,.73,.78))}
+        self.assertEqual(self.route({"x/a":p},[model("a","p")])["effort"],"low")
+        d=self.route({"x/a":p},[model("a","p")],answer(reasoning="high",intent="problem"))
+        self.assertEqual(d["effort"],"high")
+
+    def test_quota_scarcity_and_price(self):
+        profiles={"x/a":profile(.9,price=1),"y/b":profile(.9,price=2)}
+        self.assertEqual(self.route(profiles,[model("a","p",20),model("b","q",90)])["model"],"b")
+        self.assertEqual(self.route(profiles,[model("a","p",90),model("b","q",90)])["model"],"a")
+
+    def test_no_secondary_only_effort_downgrade(self):
+        p=profile(.95)
+        p["efforts"]={e:{"epoch_arc_agi_2":[.99]} for e in ("low","medium","high")}
+        d=self.route({"x/a":p},[model("a","p")],answer(reasoning="high",intent="problem"))
+        self.assertEqual(d["effort"],"high")
+        self.assertEqual(d["quality_basis"],"model_proxy")
+        self.assertEqual(d["effort_evidence"],"complexity_fallback")
+
+    def test_sparse_primary_curve_is_local_not_joint(self):
+        a,b,c=profile(.95),profile(.7),profile(.7)
+        a["efforts"]={"low":{"cursorbench_4_0_score":[.91]},"high":{"cursorbench_4_0_score":[.92]}}
+        d=self.route({"x/a":a,"y/b":b,"z/c":c},[model("a","p"),model("b","q"),model("c","r")],
+                     answer(reasoning="high",intent="problem"))
+        self.assertEqual((d["model"],d["effort"]),("a","low"))
+        self.assertEqual(d["effort_evidence"],"within_model_measured")
+        self.assertEqual(d["quality_basis"],"model_proxy")
+
+    def test_interpolation_not_extrapolation(self):
+        p={"efforts":{"low":{"x":[.5]},"high":{"x":[.9]}}}
+        self.assertEqual(effort_value(p,"x","low"),(.5,"measured"))
+        v,k=effort_value(p,"x","medium")
+        self.assertAlmostEqual(v,.7)
+        self.assertEqual(k,"interpolated")
+        self.assertEqual(effort_value(p,"x","none"),(None,None))
+        self.assertEqual(effort_value(p,"x","max"),(None,None))
+
+    def test_measured_cost_common_suite(self):
+        a,b=profile(.9),profile(.9)
+        a["token_usage"]={"low":{"output":2000,"suite":"test:1"}}
+        b["token_usage"]={"low":{"output":1000,"suite":"test:1"}}
+        d=self.route({"x/a":a,"y/b":b},[model("a","p"),model("b","q")])
+        self.assertEqual(d["model"],"b")
+        self.assertEqual(d["cost_basis"],"benchmark_output_tokens")
+        b["token_usage"]["low"]["suite"]="test:2"
+        d=self.route({"x/a":a,"y/b":b},[model("a","p"),model("b","q")])
+        self.assertNotEqual(d["cost_basis"],"benchmark_output_tokens")
+
+    def test_paired_cost_factors(self):
+        p={"token_usage":{"low":{"output":100,"suite":"x"},"high":{"output":400,"suite":"x"}}}
+        self.assertEqual(cost_factors([p,p,p])["high"],(6.0,"paired_effort_proxy"))
+        self.assertEqual(cost_factors([p])["high"],(3.0,"ordinal_effort_proxy"))
+
+    def test_heaven_exact_variant_and_merge(self):
+        m={"id":"a::low","family_key":"a","variant":"low","token_efficiency":{"aa":{
+            "status":"available","source_variant":"low","tokens_per_task":{"value":{"output":1000},
+                "index_version":"5.0.1","basis":"measured","collected_at":"2026-11-04","url":"https://artificialanalysis.ai"}}}}
+        row={"benchmark_id":"aa-scicode::1.0.1","subject":{"model_id":"a::low","variant":"low"},
+             "basis":"measured","unit":"fraction","value":.8,
+             "source":{"retrieved_at":"2026-11-04","url":"https://artificialanalysis.ai"}}
+        data=parse_heaven({"models":[m],"generated_at":"2026-12-03","benchmark_results":{"observations":[row,
+            {**row,"basis":"derived","value":.99},{**row,"subject":{**row["subject"],"variant":"high"},"value":.99},
+            {**row,"subject":{**row["subject"],"harness":"other"},"value":.99}]}})
+        p=data["profiles"]["a"]
+        self.assertEqual(p["efforts"]["low"]["bh_scicode_1_0_1"][0],.8)
+        self.assertEqual(p["token_usage"]["low"]["output"],1000)
+        merged=merge_sources({"profiles":{"x/a":profile(.9)},"generated_at":"2026-12-02"},data)
+        self.assertEqual(len(merged["profiles"]),1)
+        self.assertEqual(merged["profiles"]["x/a"]["base"]["livebench_coding"][0],.9)
+        self.assertEqual(merged["profiles"]["x/a"]["efforts"]["low"]["bh_scicode_1_0_1"][0],.8)
+        self.assertEqual(len(merged["source_dates"]),2)
+
+    def test_independent_refresh_and_stale_fallback(self):
+        ev=sys.modules[spec.name+".evidence"]
+        now=2_000_000_000
+        def snapshot(date):
+            return {"schema":ev.SCHEMA,"generated_at":date,"fetched_at":ev.time.time(),
+                    "profiles":{"x/a":profile(.9)}}
+        with tempfile.TemporaryDirectory() as td, patch.object(ev,"data_dir",return_value=Path(td)), \
+             patch.object(ev,"_cache",{}), patch.object(ev,"_last_attempt",{}), \
+             patch.object(ev.time,"time",return_value=now) as clock, \
+             patch.object(ev,"build_opener") as build, \
+             patch.object(ev,"parse",side_effect=lambda d:snapshot(d["date"])), \
+             patch.object(ev,"parse_heaven",side_effect=lambda d:snapshot(d["date"])):
+            opener=build.return_value
+            def response(req,timeout):
+                if req.full_url==ev.URL:
+                    return io.BytesIO(json.dumps({"date":"primary-1"}).encode())
+                return io.BytesIO(json.dumps({"date":"secondary-1"}).encode())
+            opener.open.side_effect=response
+            self.assertEqual(len(ev.load()["source_dates"]),2)
+            self.assertEqual(opener.open.call_count,2)
+            ev.load()
+            self.assertEqual(opener.open.call_count,2)
+            clock.return_value=now+ev.TTL+1
+            def partial(req,timeout):
+                if req.full_url==ev.URL: raise OSError("test outage")
+                return io.BytesIO(json.dumps({"date":"secondary-2"}).encode())
+            opener.open.side_effect=partial
+            with self.assertLogs(ev.LOG,level="WARNING"):
+                dates=ev.load()["source_dates"]
+            self.assertEqual(dates,{"llmbenchmark":"primary-1","benchmark_heaven":"secondary-2"})
+            ev.load()
+            self.assertEqual(opener.open.call_count,4)
+            clock.return_value=now+ev.MAX_AGE+1
+            with self.assertLogs(ev.LOG,level="WARNING"):
+                dates=ev.load()["source_dates"]
+            self.assertEqual(dates,{"benchmark_heaven":"secondary-2"})
+            self.assertTrue((Path(td)/"benchmark-cache.json").exists())
+            self.assertTrue((Path(td)/"benchmark-heaven-cache.json").exists())
