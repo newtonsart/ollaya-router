@@ -29,6 +29,12 @@ class RouterTest(unittest.TestCase):
         self.cfg["discover_models"] = False
         self.cfg["benchmark_routing"] = False
         plugin.TURNS.clear()
+        plugin.COMPLETED.clear()
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data=patch.object(ui,"data_dir",return_value=Path(tmp.name))
+        data.start()
+        self.addCleanup(data.stop)
         self.inline = patch.object(plugin, "start_shadow", side_effect=lambda k,t,h: plugin.finish_shadow(k,t,h))
         self.inline.start()
         self.addCleanup(self.inline.stop)
@@ -38,6 +44,7 @@ class RouterTest(unittest.TestCase):
 
     def tearDown(self):
         plugin.TURNS.clear()
+        plugin.COMPLETED.clear()
 
     def choose(self, a=None, quota=84, active=False, provider="openai-codex"):
         efforts = {m["id"]: m["efforts"] for m in self.cfg["models"]}
@@ -163,9 +170,8 @@ class RouterTest(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(kw["request"]["reasoning"]["effort"], "medium")
         plugin.post_api_request(**kw, response_model="actual-gemini")
-        with patch.object(plugin, "store_latest") as store:
-            plugin.post_llm_call(**key)
-        record = store.call_args.args[1]
+        plugin.post_llm_call(**key)
+        record = ui.latest(key["session_id"])
         self.assertEqual(record["actual"]["model"], "actual-gemini")
         self.assertTrue(record["actual"]["confirmed"])
         self.assertIsNotNone(record["recommended"])
@@ -181,9 +187,8 @@ class RouterTest(unittest.TestCase):
         with patch.object(plugin,"get_catalog",return_value={"provider":"openai-codex","models":[model]}):
             key,kw,_=self.turn()
         plugin.post_api_request(**kw,response_model="manual")
-        with patch.object(plugin,"store_latest") as store:
-            plugin.post_llm_call(**key)
-        rec=store.call_args.args[1]["recommended"]
+        plugin.post_llm_call(**key)
+        rec=ui.latest(key["session_id"])["recommended"]
         self.assertEqual((rec["provider"],rec["model"],rec["effort"]),("gemini","flash","none"))
 
     def test_auto_pins_and_preserves_original(self):
@@ -238,10 +243,8 @@ class RouterTest(unittest.TestCase):
                   request={"model": "manual"}, api_request_id="1")
         self.assertIsNone(plugin.llm_request(**kw))
         plugin.post_api_request(**kw, response_model="manual")
-        with patch.object(plugin, "store_latest") as store:
-            plugin.post_llm_call(**key)
-        store.assert_called_once()
-        self.assertIsNone(store.call_args.args[1]["recommended"])
+        plugin.post_llm_call(**key)
+        self.assertIsNone(ui.latest(key["session_id"])["recommended"])
 
     def test_shadow_returns_before_classification_and_updates_completed_turn(self):
         started, release, returned = threading.Event(), threading.Event(), threading.Event()
@@ -286,6 +289,43 @@ class RouterTest(unittest.TestCase):
             finally:
                 release.set()
                 thread.join(2)
+
+    def test_async_recommendation_is_published_before_final_response(self):
+        started,release,ready=threading.Event(),threading.Event(),threading.Event()
+        key=dict(session_id="early",turn_id="one")
+        def delayed(*args,**kwargs):
+            started.set()
+            release.wait(5)
+            return {"answers":answers(),"ms":10}
+        def notify(session_id):
+            latest=ui.latest(session_id)
+            if latest and latest["recommendation_status"]=="ready":
+                ready.set()
+        with patch.object(plugin,"config",return_value=self.cfg), \
+             patch.object(plugin,"runtime_ready",return_value=True), \
+             patch.object(plugin,"classify",side_effect=delayed) as classify, \
+             patch.object(plugin,"notify",side_effect=notify), \
+             patch.object(plugin,"start_shadow",real_start_shadow):
+            try:
+                plugin.pre_llm_call(**key,user_message="Hello")
+                self.assertTrue(started.wait(1))
+                pending=ui.latest("early")
+                self.assertEqual(pending["recommendation_status"],"pending")
+                self.assertFalse(pending["completed"])
+                self.assertIsNone(pending["actual"])
+                release.set()
+                self.assertTrue(ready.wait(2))
+                current=ui.latest("early")
+                self.assertEqual(current["recommendation_status"],"ready")
+                self.assertIsNotNone(current["recommended"])
+                self.assertFalse(current["completed"])
+                classify.assert_called_once()
+                plugin.post_llm_call(**key)
+                final=ui.latest("early")
+                self.assertTrue(final["completed"])
+                self.assertEqual(final["recommended"],current["recommended"])
+            finally:
+                release.set()
 
     def test_late_result_does_not_replace_newer_turn(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(ui, "data_dir", return_value=Path(tmp)):
@@ -371,29 +411,52 @@ class RouterTest(unittest.TestCase):
         key=dict(session_id="test",turn_id="tool-loop")
         with patch.object(plugin,"config",return_value=self.cfg), \
              patch.object(plugin,"runtime_ready",return_value=True), \
-             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify, \
-             patch.object(plugin,"store_latest") as store:
-            plugin.pre_llm_call(**key,user_message="Look up records")
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify:
+            plugin.pre_llm_call(**key,user_message="Look up records",
+                conversation_history=[{"role":"system","content":"SOUL"},{"role":"assistant","content":"old answer"},
+                                      {"role":"tool","content":"skill data"}])
+            classify.assert_called_once()
+            self.assertEqual(classify.call_args.args[0],[{"role":"user","content":"Look up records"}])
+            initial=ui.latest("test")
+            self.assertEqual(initial["recommendation_status"],"ready")
+            self.assertIsNotNone(initial["recommended"])
+            self.assertIsNone(initial["actual"])
+            self.assertFalse(initial["completed"])
             for i in range(3):
                 plugin.pre_llm_call(**key,user_message="Look up records")
                 kw=dict(**key,provider="openai-codex",model="manual",api_mode="codex_responses",
                         request={"model":"manual","reasoning":{"effort":"medium"}},api_request_id=str(i))
                 self.assertIsNone(plugin.llm_request(**kw))
                 plugin.post_api_request(**kw,response_model="manual")
-                store.assert_not_called()
-            self.assertEqual(classify.call_count,1)
+                self.assertEqual(ui.latest("test"),initial)
             plugin.post_llm_call(**key)
-            store.assert_called_once()
-            self.assertEqual(store.call_args.args[1]["actual"]["model"],"manual")
+            plugin.pre_llm_call(**key,user_message="Look up records")
+            self.assertEqual(classify.call_count,1)
+            final=ui.latest("test")
+            self.assertEqual(final["actual"]["model"],"manual")
+            self.assertTrue(final["completed"])
+            self.assertEqual(final["recommended"],initial["recommended"])
+
+    def test_old_finalizer_does_not_replace_newer_recommendation(self):
+        with patch.object(plugin,"config",return_value=self.cfg), \
+             patch.object(plugin,"runtime_ready",return_value=True), \
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}):
+            old=dict(session_id="test",turn_id="old")
+            new=dict(session_id="test",turn_id="new")
+            plugin.pre_llm_call(**old,user_message="First")
+            plugin.pre_llm_call(**new,user_message="Second")
+            latest=ui.latest("test")
+            plugin.post_llm_call(**old)
+            self.assertEqual(ui.latest("test"),latest)
 
     def test_subagent_cannot_classify_or_replace_parent_shadow(self):
         parent=dict(session_id="parent",turn_id="parent-turn")
         child=dict(session_id="child",turn_id="child-turn")
         with patch.object(plugin,"config",return_value=self.cfg), \
              patch.object(plugin,"runtime_ready",return_value=True), \
-             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify, \
-             patch.object(plugin,"store_latest") as store:
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify:
             plugin.pre_llm_call(**parent,user_message="Look up records",platform="local")
+            initial=ui.latest("parent")
             # Native child, child with missing lineage, and child sharing parent session ID.
             for key,extra in ((child,{"parent_session_id":"parent"}),
                               (child,{"platform":"subagent"}),
@@ -405,16 +468,15 @@ class RouterTest(unittest.TestCase):
                 plugin.post_api_request(**kw,response_model="child-model")
                 plugin.post_llm_call(**key)
             self.assertEqual(classify.call_count,1)
-            store.assert_not_called()
+            self.assertEqual(ui.latest("parent"),initial)
+            self.assertIsNone(ui.latest("child"))
             self.assertEqual(set(plugin.TURNS),{("parent","parent-turn")})
             kw=dict(**parent,provider="openai-codex",model="manual",
                     request={"model":"manual"},api_request_id="parent")
             self.assertIsNone(plugin.llm_request(**kw))
             plugin.post_api_request(**kw,response_model="manual")
             plugin.post_llm_call(**parent)
-            store.assert_called_once()
-            self.assertEqual(store.call_args.args[0],"parent")
-            self.assertEqual(store.call_args.args[1]["actual"]["model"],"manual")
+            self.assertEqual(ui.latest("parent")["actual"]["model"],"manual")
 
 
 if __name__ == "__main__":

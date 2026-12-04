@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.7.4).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.7.5).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -44,7 +44,7 @@ Start a chat and run `/router shadow`. Installation starts in Manual. If setup i
 
 Use `/router catalog` to inspect the selectable/listed LLM counts by provider, or `/router catalog PROVIDER` for discovered model details. Use `/router models` to list installed decision models, `/router model NAME` to select one, and `/router status`, `/router manual`, `/router shadow` or `/router auto` to control routing. Mode is profile-wide and takes effect on the next turn.
 
-For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows only the last completed turn's Shadow recommendation and effort (or its pending/unavailable status). Provider and tentative confidence remain available in the tooltip; actual-route metadata remains stored locally. Shadow starts exactly one classification per user turn, not per tool call. It does not reroute the running task. Subagents are excluded by parent-session or subagent-platform metadata. A late result only updates that same completed turn, and the UI polls its stored state while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
+For Desktop, install the same Git package using the native plugin manager with the Desktop target selected. Remote clients must install the Desktop half locally once. Enable it from Capabilities → Plugins. A compact Ollaya popover beside the model picker groups the routing mode and local decision-model selection. The right status bar shows the current user turn's Shadow recommendation and effort as soon as the router has calculated it, without waiting for the assistant response (or shows its pending/unavailable status). Provider and tentative confidence remain available in the tooltip; actual-route metadata remains stored locally. Shadow starts exactly one classification per user turn, not per tool call. It does not reroute the running task. Subagents are excluded by parent-session or subagent-platform metadata. A late result only updates the matching turn, and the UI polls its stored state while a suggestion is pending. The native model menu marks the suggested model and effort where supported. A visual end-to-end Desktop check is pending.
 
 ## Configuration and limitations
 
@@ -121,7 +121,7 @@ Hermes 0.23.6 does not yet expose a stable plugin inventory facade. `catalog.py`
 
 ## Privacy and security
 
-The classifier receives user text and bounded recent chat history locally. It does not send this text to a third party. All decision requests use the loopback Ollaya API, with proxies and redirects disabled. Ollaya manages model downloads separately. Shadow/Auto can request account usage via Hermes's public read-only API; the plugin never reads credential stores. No telemetry, additional network listener, self-updater or core patches.
+The classifier receives only the original user message (bounded to its last 4500 characters) locally, once per turn. System prompts, skills, tools, memory and previous messages are excluded. Context-dependent follow-ups can therefore be harder to classify; oversized inputs can still be rejected by the selected model. It does not send this text to a third party. All decision requests use the loopback Ollaya API, with proxies and redirects disabled. Ollaya manages model downloads separately. Shadow/Auto can request account usage via Hermes's public read-only API; the plugin never reads credential stores. No telemetry, additional network listener, self-updater or core patches.
 
 A bounded per-profile SQLite table retains last-turn model/effort and recommendation, keyed by hashed session identifiers, without prompt text.
 

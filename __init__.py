@@ -14,6 +14,7 @@ ROOT=Path(__file__).resolve().parent
 LOG=logging.getLogger(__name__)
 LOCK=threading.RLock()
 TURNS=OrderedDict()
+COMPLETED=OrderedDict()
 SHADOW_SLOT=threading.BoundedSemaphore(1)
 SHADOW_TIMEOUT=45
 EVENT_CTX=None
@@ -23,7 +24,7 @@ def key(kw):
     return (str(sid),str(tid)) if sid and tid else None
 
 def pre_llm_call(**kw):
-    """Classify original user input and bounded recent text, once per turn."""
+    """Classify only the original user request, once per turn."""
     try:
         cfg=config()
         k=key(kw)
@@ -32,23 +33,28 @@ def pre_llm_call(**kw):
         if not isinstance(msg,str) or not msg.strip(): return
         if cfg["mode"]=="auto" and not auto_ready(cfg): return
         with LOCK:
-            if k in TURNS: return
+            if k in TURNS or k in COMPLETED: return
             turn={"cfg":cfg,"result":None,"evaluated":False,"decision":None,
                   "token":uuid.uuid4().hex,"status":"unavailable","current_provider":kw.get("provider")}
             TURNS[k]=turn
             while len(TURNS)>128: TURNS.popitem(last=False)
-        history=[]
-        for m in (kw.get("conversation_history") or [])[-6:]:
-            if isinstance(m,dict) and m.get("role") in ("user","assistant") and isinstance(m.get("content"),str):
-                history.append({"role":m["role"],"content":m["content"][-700:]})
-        if history and history[-1]["role"]=="user" and history[-1]["content"]==msg[-700:]:
-            history.pop()
-        history.append({"role":"user","content":msg[-4500:]})
+            if cfg["mode"]=="shadow":
+                turn["status"]="pending"
+                turn["record"]={"mode":"shadow","decision_model":cfg["decision_model"],
+                    "actual":None,"recommended":None,"timestamp":time.time(),
+                    "turn_token":turn["token"],"recommendation_status":"pending","completed":False}
+                try:
+                    store_latest(k[0],turn["record"])
+                except Exception as exc:
+                    LOG.warning("Ollaya initial UI state unavailable (%s)",type(exc).__name__)
+        # Never pass the expanded system prompt, skills, tool results or history.
+        state=[{"role":"user","content":msg[-4500:]}]
         if cfg["mode"]=="shadow":
-            start_shadow(k,turn,history)
+            notify(k[0])
+            start_shadow(k,turn,state)
             return
         if not runtime_ready(cfg): return
-        result=classify(history,cfg["decision_model"])
+        result=classify(state,cfg["decision_model"])
         if result is not None:
             with LOCK:
                 if TURNS.get(k) is turn: turn["result"]=result
@@ -92,6 +98,7 @@ def start_shadow(k,turn,history):
     # One local inference at a time: no unbounded worker queue.
     if not SHADOW_SLOT.acquire(blocking=False):
         turn["status"]="busy"
+        publish_shadow(k,turn,None,"busy")
         return
     turn["status"]="pending"
     ctx=copy_context()
@@ -104,7 +111,7 @@ def start_shadow(k,turn,history):
         threading.Thread(target=work,daemon=True,name="ollaya-shadow").start()
     except Exception:
         SHADOW_SLOT.release()
-        turn["status"]="unavailable"
+        publish_shadow(k,turn,None,"unavailable")
         raise
 
 def finish_shadow(k,turn,history):
@@ -137,6 +144,9 @@ def finish_shadow(k,turn,history):
                     status="ready" if decision else "no_route"
     except Exception as exc:
         LOG.warning("Ollaya Shadow skipped (%s)",type(exc).__name__)
+    publish_shadow(k,turn,decision,status)
+
+def publish_shadow(k,turn,decision,status):
     updated=False
     try:
         with LOCK:
@@ -144,14 +154,17 @@ def finish_shadow(k,turn,history):
             turn.update(decision=decision,status=status)
             record=turn.get("record")
             if record is not None:
+                record={**record,"recommended":recommendation(decision),"recommendation_status":status}
+                turn["record"]=record
                 try:
-                    updated=update_latest(k[0],turn["token"],
-                        {**record,"recommended":recommendation(decision),"recommendation_status":status})
+                    updated=update_latest(k[0],turn["token"],record)
                 finally:
-                    TURNS.pop(k,None)
+                    if turn.get("finalized"):
+                        TURNS.pop(k,None)
     except Exception as exc:
-        LOG.warning("Ollaya late UI update unavailable (%s)",type(exc).__name__)
+        LOG.warning("Ollaya UI update unavailable (%s)",type(exc).__name__)
     if updated: notify(k[0])
+
 
 def recommendation(decision):
     if not decision: return None
@@ -251,19 +264,29 @@ def post_llm_call(**kw):
         with LOCK:
             turn=TURNS.get(k)
             if not turn: return
-            if not turn.get("actual"):
-                TURNS.pop(k,None)
-                return
+            if turn.get("finalized"): return
+            turn["finalized"]=True
+            COMPLETED[k]=None
+            while len(COMPLETED)>128: COMPLETED.popitem(last=False)
             d=turn.get("decision")
-            status=turn["status"] if turn["cfg"]["mode"]=="shadow" else ("ready" if d else "no_route")
-            record={"mode":turn["cfg"]["mode"],"decision_model":turn["cfg"]["decision_model"],
-                    "actual":turn["actual"],"recommended":recommendation(d),"timestamp":time.time(),
-                    "turn_token":turn["token"],"recommendation_status":status}
-            store_latest(k[0],record)
-            if status=="pending":
-                turn["record"]=record
+            if turn["cfg"]["mode"]=="shadow":
+                record=turn.get("record")
+                if record is not None:
+                    record={**record,"actual":turn.get("actual"),"completed":True}
+                    turn["record"]=record
+                    try:
+                        update_latest(k[0],turn["token"],record)
+                    finally:
+                        if turn["status"]!="pending":
+                            TURNS.pop(k,None)
+                elif turn["status"]!="pending":
+                    TURNS.pop(k,None)
             else:
                 TURNS.pop(k,None)
+                if not turn.get("actual"): return
+                store_latest(k[0],{"mode":turn["cfg"]["mode"],"decision_model":turn["cfg"]["decision_model"],
+                    "actual":turn["actual"],"recommended":recommendation(d),"timestamp":time.time(),
+                    "turn_token":turn["token"],"recommendation_status":"ready" if d else "no_route","completed":True})
         notify(k[0])
     except Exception:
         LOG.warning("Ollaya UI metadata unavailable")

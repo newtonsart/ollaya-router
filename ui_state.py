@@ -82,7 +82,7 @@ def store_latest(session_id,record):
         db.execute("DELETE FROM latest WHERE session IN (SELECT session FROM latest ORDER BY ts DESC LIMIT -1 OFFSET 128)")
 
 def update_latest(session_id,turn_token,record):
-    """Update only the completed turn still on screen; never resurrect an old result."""
+    """Update only the matching turn; never resurrect an old result."""
     path=data_dir()/"ui-state.sqlite"
     if not session_id or not path.is_file():
         return False

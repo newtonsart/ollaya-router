@@ -137,7 +137,7 @@ export default {
       }
       const suggestion=shadowText(r)||'Shadow: awaiting recommendation';
       const rec=r?.mode==='shadow'?r.recommended:null;
-      const title=rec?'Last completed turn · '+suggestion+
+      const title=rec?(r.completed===false?'Current turn · ':'Last completed turn · ')+suggestion+
         (rec.provider?' · '+rec.provider:'')+(rec.confidence==='tentative'?' · Tentative':''):suggestion;
       return h('span',{title,'aria-label':suggestion,
         className:'shrink-0 whitespace-nowrap px-1 text-[0.6875rem] text-(--ui-text-secondary)'},suggestion);
