@@ -21,7 +21,7 @@ export default {
   register(ctx){
     let snapshot={data:null,loading:true,saving:false,error:null};
     const listeners=new Set();
-    let epoch=0,disposed=false,cancel=null,menuDispose=null,menuKey='';
+    let epoch=0,disposed=false,cancel=null,menuDispose=null,menuKey='',displayScope=null,retries=0;
     function syncModelMenu(data){
       const rec=data?.mode==='shadow'&&data.latest?.mode==='shadow'?data.latest.recommended:null;
       const key=rec?JSON.stringify([rec.provider||data.provider,rec.model,rec.effort,rec.confidence]):'';
@@ -46,6 +46,7 @@ export default {
     const useState=()=>useSyncExternalStore(subscribe,()=>snapshot);
     const get=atom=>atom?.get?.()??null;
     const scope=()=>JSON.stringify([get(host.state.connectionId),get(host.state.profile),get(host.state.focusedSessionId),get(host.state.focusedStoredSessionId)]);
+    const identity=()=>JSON.stringify([get(host.state.connectionId),get(host.state.profile),get(host.state.focusedStoredSessionId)||get(host.state.focusedSessionId)]);
     const routedHere=()=>{
       const owner=get(host.state.focusedSessionOwner);
       return (!owner||owner.connectionId===get(host.state.connectionId))&&
@@ -53,26 +54,49 @@ export default {
     };
     async function refresh(){
       const seq=++epoch,route=scope();
-      if(!routedHere()||get(host.state.gateway)!=='open'){
+      if(!routedHere()){
         publish({data:null,loading:false,error:null});
+        return;
+      }
+      if(get(host.state.gateway)!=='open'){
+        publish({loading:false,error:'Ollaya connection unavailable'});
         return;
       }
       try{
         const id=get(host.state.focusedSessionId)||'';
         const stored=get(host.state.focusedStoredSessionId)||'';
-        const data=await ctx.rest('/state?session_id='+encodeURIComponent(id)+'&stored_session_id='+encodeURIComponent(stored),{timeoutMs:5000});
+        let data=await ctx.rest('/state?session_id='+encodeURIComponent(id)+'&stored_session_id='+encodeURIComponent(stored),{timeoutMs:5000});
         if(seq===epoch&&route===scope()){
+          const prev=snapshot.data?.latest,next=data?.latest;
+          // A delayed read or a temporarily missing alias must not regress a
+          // result for the same selected conversation. A newer turn may replace it.
+          if(data?.mode==='shadow'&&snapshot.data?.mode==='shadow'&&prev){
+            if(!next||(Number.isFinite(prev.timestamp)&&Number.isFinite(next.timestamp)&&next.timestamp<prev.timestamp)
+              ||(prev.turn_token&&prev.turn_token===next?.turn_token&&prev.recommendation_status!=='pending'&&next?.recommendation_status==='pending')){
+              data={...data,latest:prev};
+            }
+          }
+          retries=0;
           publish({data,loading:false,error:null});
           // Events are best-effort across remote plugin hosts; only poll while a job is pending.
           if(data?.latest?.recommendation_status==='pending')schedule(false,1500);
         }
       }catch{
-        if(seq===epoch&&route===scope())publish({data:null,loading:false,error:'Ollaya unavailable for this profile'});
+        if(seq===epoch&&route===scope()){
+          publish({loading:false,error:'Ollaya state refresh unavailable'});
+          if(retries++<2)schedule(false,1500);
+        }
       }
     }
     function schedule(clear=false,delay=80){
       if(disposed)return;
-      if(clear){++epoch;publish({data:null,loading:true,error:null});}
+      if(clear){
+        ++epoch;
+        const id=identity();
+        if(id!==displayScope||!routedHere()){
+          displayScope=id;retries=0;publish({data:null,loading:true,error:null});
+        }
+      }
       if(cancel)cancel();
       cancel=ctx.setTimeout(()=>{cancel=null;void refresh();},delay);
     }
@@ -137,13 +161,15 @@ export default {
       }
       const suggestion=shadowText(r)||'Shadow: awaiting recommendation';
       const rec=r?.mode==='shadow'?r.recommended:null;
-      const title=rec?(r.completed===false?'Current turn · ':'Last completed turn · ')+suggestion+
-        (rec.provider?' · '+rec.provider:'')+(rec.confidence==='tentative'?' · Tentative':''):suggestion;
+      const title=(rec?(r.completed===false?'Current turn · ':'Last completed turn · ')+suggestion+
+        (rec.provider?' · '+rec.provider:'')+(rec.confidence==='tentative'?' · Tentative':''):suggestion)
+        +(s.error?' · '+s.error:'');
       return h('span',{title,'aria-label':suggestion,
         className:'shrink-0 whitespace-nowrap px-1 text-[0.6875rem] text-(--ui-text-secondary)'},suggestion);
     }
     ctx.register({id:'routing',area:COMPOSER_AREAS.actions,order:110,render:()=>h(RouterControl)});
     ctx.register({id:'last-route',area:STATUSBAR_AREAS.right,order:130,render:()=>h(LastRoute)});
+    displayScope=identity();
     schedule();
   }
 };

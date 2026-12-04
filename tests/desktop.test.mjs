@@ -9,10 +9,16 @@ const source=readFileSync(new URL("../desktop/plugin.js",import.meta.url),"utf8"
 async function load(latest) {
   const slots=new Map();
   let pending;
-  const atom=value=>({get:()=>value});
+  const events=new Map();
+  const atom=initial=>{
+    let value=initial;
+    const subscribers=new Set();
+    return {get:()=>value,subscribe:fn=>{subscribers.add(fn);return ()=>subscribers.delete(fn);},
+      set:next=>{value=next;for(const fn of subscribers)fn();}};
+  };
   const ctx={
     register(c){slots.set(c.id,c);return ()=>slots.delete(c.id);},
-    onDispose(){}, onEvent(){},
+    onDispose(){}, onEvent(name,fn){events.set(name,fn);},
     setTimeout(fn){pending=fn;return ()=>{if(pending===fn)pending=null;};},
     rest:async()=>({mode:"shadow",runtime_ready:true,auto_ready:false,
       provider:"openai-codex",decision_model:"laya:multilingual",
@@ -27,6 +33,8 @@ async function load(latest) {
     useSyncExternalStore:(_,get)=>get()};
   runInNewContext(source,sandbox);
   sandbox.plugin.register(ctx);
+  slots.state=host.state;
+  slots.refresh=async()=>{events.get("plugin.ollaya-router.updated")({});await slots.advance();};
   slots.advance=async()=>{
     assert.ok(pending,"pending classification needs a refresh even without an event");
     const fn=pending;
@@ -98,4 +106,51 @@ test("Cross-provider suggestion remains concise and marks the correct provider r
 test("Shadow does not require actual model metadata to display a recommendation",async()=>{
   const slots=await load({mode:"shadow",recommended,recommendation_status:"ready"});
   assert.equal(visible(slots.get("last-route").render()),"Shadow: gpt-6.2-sol · high");
+});
+
+test("Same conversation keeps a ready result during live-session alias changes",async()=>{
+  const ready={mode:"shadow",recommended,recommendation_status:"ready",timestamp:10,turn_token:"a"};
+  let latest=ready;
+  const slots=await load(()=>latest);
+  const label=()=>visible(slots.get("last-route").render());
+  slots.state.focusedSessionId.set("temporary-runtime-id");
+  assert.equal(label(),"Shadow: gpt-6.2-sol · high");
+  latest=null;
+  await slots.advance();
+  assert.equal(label(),"Shadow: gpt-6.2-sol · high");
+});
+
+test("Stale reads and transient REST errors do not erase or change a ready result",async()=>{
+  let latest={mode:"shadow",recommended,recommendation_status:"ready",timestamp:10,turn_token:"a"};
+  let fail=false;
+  const slots=await load(()=>{if(fail)throw new Error("temporary");return latest;});
+  const label=()=>visible(slots.get("last-route").render());
+  const expected="Shadow: gpt-6.2-sol · high";
+  latest={mode:"shadow",recommended:{model:"older",effort:"none"},recommendation_status:"ready",timestamp:9,turn_token:"old"};
+  await slots.refresh();
+  assert.equal(label(),expected);
+  latest={mode:"shadow",recommended:null,recommendation_status:"pending",timestamp:10,turn_token:"a"};
+  await slots.refresh();
+  assert.equal(label(),expected);
+  fail=true;
+  await slots.refresh();
+  assert.equal(label(),expected);
+  assert.match(slots.get("last-route").render().type().props.title,/refresh unavailable/);
+  fail=false;
+  latest={mode:"shadow",recommended:null,recommendation_status:"pending",timestamp:11,turn_token:"b"};
+  await slots.advance();
+  assert.match(label(),/calculating/);
+  latest={mode:"shadow",recommended:null,recommendation_status:"unavailable",timestamp:11,turn_token:"b"};
+  await slots.advance();
+  assert.match(label(),/classifier unavailable/);
+});
+
+test("Changing conversations cannot show the old conversation's recommendation",async()=>{
+  let latest={mode:"shadow",recommended,recommendation_status:"ready",timestamp:10,turn_token:"a"};
+  const slots=await load(()=>latest);
+  slots.state.focusedStoredSessionId.set("another-session");
+  assert.equal(visible(slots.get("last-route").render()),"");
+  latest=null;
+  await slots.advance();
+  assert.match(visible(slots.get("last-route").render()),/awaiting recommendation/);
 });

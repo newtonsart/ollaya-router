@@ -407,16 +407,55 @@ class RouterTest(unittest.TestCase):
             self.assertNotIn(b"session-128", (Path(tmp) / "ui-state.sqlite").read_bytes())
 
 
+    def test_context_uses_only_recent_conversational_text(self):
+        rows=[
+            {"role":"system","content":"SOUL"},
+            {"role":"user","content":"First"},
+            {"role":"assistant","content":"First answer","api_content":"memory prefetch"},
+            {"role":"user","content":"Build a driver","api_content":"injected skill index"},
+            {"role":"assistant","content":"internal tool request","tool_calls":[{"id":"a"}]},
+            {"role":"tool","content":"skill data"},
+            {"role":"assistant","content":"I can implement SPI.","reasoning_content":"hidden reasoning"},
+            {"role":"user","content":"automatic review","display_kind":"internal"},
+            {"role":"assistant","content":"long summary","_compressed_summary":True},
+            {"role":"user","content":"Yes please"}
+        ]
+        self.assertEqual(plugin.routing_state("Yes please",rows),[
+            {"role":"user","content":"First"},
+            {"role":"assistant","content":"First answer"},
+            {"role":"user","content":"Build a driver"},
+            {"role":"assistant","content":"I can implement SPI."},
+            {"role":"user","content":"Yes please"}])
+
+    def test_context_budget_and_current_prompt_priority(self):
+        latest="Explica el controlador"
+        rows=[{"role":"user","content":"旧"*300},
+              {"role":"assistant","content":"🚀"*300},
+              {"role":"user","content":"ﬃ"*500},
+              {"role":"assistant","content":"a"*10000},
+              {"role":"user","content":"expanded current user content"}]
+        state=plugin.routing_state(latest,rows)
+        self.assertEqual(state[-1],{"role":"user","content":latest})
+        self.assertGreater(len(state),1)
+        self.assertLessEqual(len(state),5)
+        self.assertLessEqual(plugin.context_bytes(latest)+sum(
+            plugin.context_bytes(x["content"])+16 for x in state[:-1]),plugin.HISTORY_BUDGET)
+        long_prompt="x"*2000
+        self.assertEqual(plugin.routing_state(long_prompt,rows),[{"role":"user","content":long_prompt}])
+        self.assertEqual(plugin.routing_state(latest,None),[{"role":"user","content":latest}])
+
     def test_shadow_classifies_once_across_tool_loop(self):
         key=dict(session_id="test",turn_id="tool-loop")
         with patch.object(plugin,"config",return_value=self.cfg), \
              patch.object(plugin,"runtime_ready",return_value=True), \
              patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify:
             plugin.pre_llm_call(**key,user_message="Look up records",
-                conversation_history=[{"role":"system","content":"SOUL"},{"role":"assistant","content":"old answer"},
-                                      {"role":"tool","content":"skill data"}])
+                conversation_history=[{"role":"system","content":"SOUL"},{"role":"user","content":"Prior request"},
+                                      {"role":"assistant","content":"old answer"},
+                                      {"role":"tool","content":"skill data"},{"role":"user","content":"Look up records"}])
             classify.assert_called_once()
-            self.assertEqual(classify.call_args.args[0],[{"role":"user","content":"Look up records"}])
+            self.assertEqual(classify.call_args.args[0],[{"role":"user","content":"Prior request"},
+                {"role":"assistant","content":"old answer"},{"role":"user","content":"Look up records"}])
             initial=ui.latest("test")
             self.assertEqual(initial["recommendation_status"],"ready")
             self.assertIsNotNone(initial["recommended"])
@@ -448,6 +487,29 @@ class RouterTest(unittest.TestCase):
             latest=ui.latest("test")
             plugin.post_llm_call(**old)
             self.assertEqual(ui.latest("test"),latest)
+
+    def test_internal_completion_turns_cannot_replace_user_recommendation(self):
+        parent=dict(session_id="same",turn_id="human")
+        with patch.object(plugin,"config",return_value=self.cfg), \
+             patch.object(plugin,"runtime_ready",return_value=True), \
+             patch.object(plugin,"classify",return_value={"answers":answers(),"ms":10}) as classify:
+            plugin.pre_llm_call(**parent,user_message="Look up records",platform="local")
+            plugin.post_llm_call(**parent)
+            initial=ui.latest("same")
+            self.assertEqual(initial["recommendation_status"],"ready")
+            for kind in plugin.INTERNAL_USER_KINDS:
+                internal=dict(session_id="same",turn_id=kind)
+                plugin.pre_llm_call(**internal,user_message="notification "*500,platform="local",
+                    conversation_history=[{"role":"user","content":"Look up records"},
+                        {"role":"user","content":"notification","display_kind":kind}])
+                plugin.post_llm_call(**internal)
+                self.assertEqual(ui.latest("same"),initial)
+            self.assertEqual(classify.call_count,1)
+            plugin.pre_llm_call(session_id="same",turn_id="new",user_message="Thanks",
+                conversation_history=[{"role":"user","content":"notification","display_kind":"async_delegation_complete"},
+                                      {"role":"user","content":"Thanks"}])
+            self.assertEqual(classify.call_count,2)
+            self.assertNotEqual(ui.latest("same")["turn_token"],initial["turn_token"])
 
     def test_subagent_cannot_classify_or_replace_parent_shadow(self):
         parent=dict(session_id="parent",turn_id="parent-turn")

@@ -1,5 +1,5 @@
 """Native Hermes plugin: independent model/effort selection, local inference."""
-import logging,math,threading,time,uuid
+import logging,math,threading,time,unicodedata,uuid
 from collections import OrderedDict
 from contextvars import copy_context
 from pathlib import Path
@@ -23,14 +23,77 @@ def key(kw):
     sid,tid=kw.get("session_id"),kw.get("turn_id")
     return (str(sid),str(tid)) if sid and tid else None
 
+# Conservative UTF-8/NFKC budget for the short dialogue context. No extra
+# tokenizer dependency or model inference; the selected model enforces its own
+# exact token limit. Reserve space for its dialogue framing and special tokens.
+HISTORY_BUDGET=400
+HISTORY_MESSAGE_BYTES=160
+HISTORY_MESSAGES=4
+
+def context_bytes(text):
+    return len(unicodedata.normalize("NFKC",text).encode("utf-8",errors="replace"))
+
+def history_snippet(text,budget):
+    # Bound work before normalization, and retain the opening of each message.
+    text=text[:budget].strip()
+    while text and context_bytes(text)>budget:
+        text=text[:-1]
+    return text.rstrip()
+
+def routing_state(msg,history):
+    latest=msg[-4500:]
+    state=[{"role":"user","content":latest}]
+    remaining=HISTORY_BUDGET-context_bytes(latest)
+    if remaining<24 or not isinstance(history,(list,tuple)):
+        return state
+    # Hermes's pre-turn hook includes the current user row at the end.
+    # Drop it even when its API-facing content differs from original_user_message.
+    if history and isinstance(history[-1],dict) and history[-1].get("role")=="user":
+        history=history[:-1]
+    previous=[]
+    for item in reversed(history[-64:]):
+        if not isinstance(item,dict) or item.get("role") not in ("user","assistant"):
+            continue
+        if (item.get("tool_calls") or item.get("tool_call_id") or item.get("tool_name")
+                or item.get("_compressed_summary") or item.get("compacted")
+                or item.get("display_kind")):
+            continue
+        content=item.get("content")
+        if not isinstance(content,str) or not content.strip():
+            continue
+        # Do not use api_content, reasoning, display metadata or any other fields.
+        budget=min(HISTORY_MESSAGE_BYTES,remaining-16)
+        if budget<8: break
+        snippet=history_snippet(content,budget)
+        if not snippet: continue
+        previous.append({"role":item["role"],"content":snippet})
+        remaining-=context_bytes(snippet)+16
+        if len(previous)>=HISTORY_MESSAGES: break
+    return list(reversed(previous))+state
+
+# Hermes represents completion notices as synthetic user messages in the
+# parent session. Parent/subagent guards alone cannot identify those turns.
+INTERNAL_USER_KINDS=frozenset(("internal_notification","process_complete",
+    "async_delegation_complete","auto_continue","hidden"))
+
+def internal_turn(history):
+    if not isinstance(history,(list,tuple)):
+        return False
+    # The native pre-turn hook appends the current user row before invocation.
+    # Do not inspect earlier notices: a later genuine human turn must still route.
+    current=history[-1] if history else None
+    return (isinstance(current,dict) and current.get("role")=="user"
+            and current.get("display_kind") in INTERNAL_USER_KINDS)
+
 def pre_llm_call(**kw):
-    """Classify only the original user request, once per turn."""
+    """Classify the original request with bounded session context, once per turn."""
     try:
         cfg=config()
         k=key(kw)
         msg=kw.get("user_message")
         if cfg["mode"]=="off" or not k or kw.get("parent_session_id") or kw.get("platform")=="subagent": return
         if not isinstance(msg,str) or not msg.strip(): return
+        if internal_turn(kw.get("conversation_history")): return
         if cfg["mode"]=="auto" and not auto_ready(cfg): return
         with LOCK:
             if k in TURNS or k in COMPLETED: return
@@ -47,8 +110,7 @@ def pre_llm_call(**kw):
                     store_latest(k[0],turn["record"])
                 except Exception as exc:
                     LOG.warning("Ollaya initial UI state unavailable (%s)",type(exc).__name__)
-        # Never pass the expanded system prompt, skills, tool results or history.
-        state=[{"role":"user","content":msg[-4500:]}]
+        state=routing_state(msg,kw.get("conversation_history"))
         if cfg["mode"]=="shadow":
             notify(k[0])
             start_shadow(k,turn,state)
