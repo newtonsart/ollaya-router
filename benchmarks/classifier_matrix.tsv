@@ -1,0 +1,96 @@
+conversation	simple	none	¿Qué significa resiliencia?
+conversation	simple	none	Buenas noches, nos vemos mañana.
+conversation	moderate	none	Explícame qué es la latencia en una red, sin escribir código.
+conversation	moderate	none	¿Cuál es el propósito de los semáforos en un sistema operativo?
+conversation	simple	none	What is the difference between a comet and an asteroid?
+conversation	simple	none	¿Por qué las hojas de los árboles cambian de color?
+conversation	moderate	none	Cuéntame qué es la arquitectura RISC-V.
+conversation	moderate	none	¿Qué diferencia hay entre una caché y la memoria principal?
+conversation	simple	none	¿Qué es una hipoteca a tipo fijo?
+conversation	simple	none	Hasta luego, muchas gracias.
+conversation	moderate	none	Explain the basic idea of a virtual machine to a beginner.
+conversation	moderate	none	¿Cómo funciona una cerradura, conceptualmente?
+conversation	simple	none	¿Qué diferencia hay entre un byte y un bit?
+conversation	simple	none	¿Quién escribió Don Quijote?
+conversation	moderate	none	¿Qué quiere decir que una base de datos sea relacional?
+conversation	moderate	none	¿Por qué el cielo se ve rojo al atardecer?
+writing	simple	none	Pásame esto a francés: La reunión se aplaza hasta el jueves.
+writing	simple	none	Escribe un correo breve para pedir una factura, sin enviarlo.
+writing	simple	none	Revisa las tildes: El arbol esta en el jardin.
+writing	moderate	none	Draft a concise product description for a reusable water bottle.
+writing	simple	none	Resume en dos frases: El proyecto ha terminado, las pruebas han pasado y falta entregar la documentación.
+writing	moderate	none	Redacta instrucciones de incorporación con estas notas: acceso, formación, revisión de seguridad.
+writing	hard	none	Escribe una propuesta técnica coherente para seis meses; incluye objetivos, entregables, riesgos y criterios de aceptación. No investigues fuera.
+writing	simple	none	Haz más cercano este aviso: Les informamos de que permaneceremos cerrados en agosto.
+writing	simple	none	Traduce: The package arrived yesterday.
+writing	simple	none	Reformula sin sonar agresivo: No has hecho lo que te pedí.
+writing	simple	none	Write a short apology message for arriving late.
+writing	simple	none	Redacta un anuncio para vender una bicicleta usada: talla M, 120 euros, buen estado.
+writing	moderate	none	Convierte estas notas en un acta: aprobar presupuesto, revisar plazos, responsable Ana.
+writing	moderate	none	Prepara un texto persuasivo de presentación de una asociación cultural para un folleto de dos páginas.
+writing	hard	none	Desarrolla un manual de estilo editorial con ejemplos, excepciones y normas de accesibilidad para una organización multilingüe.
+writing	simple	none	Traduce esta invitación al inglés: Te invito a celebrar mi cumpleaños el sábado.
+coding	simple	none	Escribe una función en C que cuente los bits activos de un entero.
+coding	simple	none	Give me a Python snippet that removes duplicates from a list.
+coding	simple	none	Crea una expresión regular que compruebe un código postal español.
+coding	moderate	none	Escribe un script bash que recorra directorios y genere un CSV de tamaños.
+coding	moderate	none	Revisa este código y propón una corrección: for (int i=0;i<=n;i++) a[i]=0;
+coding	hard	none	Diseña un protocolo de IPC en C con colas compartidas, semántica de errores y tests concurrentes. Entrega el código, no lo ejecutes.
+coding	hard	none	Implementa un parser robusto de un formato binario recursivo con validación de límites, recuperación de errores y pruebas fuzz.
+coding	moderate	none	Escribe una caché LRU en Rust con una tabla hash y una lista doblemente enlazada.
+coding	simple	none	Escribe una función Java que compruebe si un año es bisiesto.
+coding	simple	none	Dame el código HTML de un botón de enviar.
+coding	simple	none	Write a SQL query returning all rows whose balance is negative.
+coding	moderate	none	Implementa un lector de archivos CSV con comillas escapadas y tests de casos límite.
+coding	moderate	none	Corrige el error de off-by-one en esta función: int f(int *a,int n){return a[n];}.
+coding	hard	none	Design and implement a lock-free ring buffer in C11 with explicit memory ordering and safe reclamation.
+coding	hard	none	Escribe un planificador con prioridades, herencia de prioridad y pruebas de inversión de prioridad.
+coding	moderate	none	Escribe pruebas unitarias para un parser de fechas ISO 8601, incluyendo zonas horarias, fechas inválidas y segundos fraccionarios.
+research	simple	simple	Consulta en mi correo el importe de la última factura de electricidad.
+research	simple	simple	Mira en el calendario qué día es mi próxima cita.
+research	simple	simple	Find the current version number listed on the official website of SQLite.
+research	simple	simple	Lee el fichero de configuración del servidor y dime el puerto, sin modificarlo.
+research	moderate	complex	Busca y compara las especificaciones publicadas de tres portátiles distintos.
+research	moderate	complex	Revisa las noticias de esta semana sobre un proyecto de software y contrasta dos fuentes.
+research	hard	complex	Investiga un incidente de seguridad usando avisos oficiales, commits y cronología; distingue hechos confirmados de hipótesis.
+research	simple	simple	Consulta si aparece la fecha de examen en la página de la asignatura del campus virtual.
+research	simple	simple	Lee los dos últimos asuntos de correo recibidos de la universidad.
+research	simple	simple	Look up the due date of the latest assignment in the course portal.
+research	simple	simple	Mira cuánto espacio libre hay en el NAS, solo consulta.
+research	simple	simple	Consulta el precio publicado en la página oficial del plan básico de un servicio.
+research	moderate	complex	Busca las especificaciones oficiales de dos microcontroladores y presenta sus diferencias.
+research	moderate	complex	Recopila las últimas tres revisiones de una especificación y resume qué ha cambiado.
+research	hard	complex	Investiga en artículos científicos las causas de un resultado experimental contradictorio; compara metodologías y limitaciones.
+research	simple	simple	Dime el saldo actual que figura en mi aplicación de presupuesto.
+analysis	simple	none	Calcula 18 por 25.
+analysis	simple	none	Si gasto 120 euros de 800, ¿qué porcentaje es?
+analysis	simple	none	Given a 2 kΩ resistor and 10 V, calculate the current.
+analysis	moderate	none	Compara comprar o alquilar una herramienta usando estos datos: compra 150, alquiler 20 al día.
+analysis	moderate	none	Deduce la complejidad asintótica de T(n)=2T(n/2)+n log n.
+analysis	moderate	none	Demuestra por inducción que la suma de los primeros n números impares es n².
+analysis	hard	none	Analiza la estabilidad de un sistema dinámico no lineal con una función de Lyapunov y justifica las condiciones necesarias.
+analysis	simple	none	Un equipo cuesta 600 euros y ahorra 25 al mes. ¿Cuánto tarda en amortizarse?
+analysis	simple	none	¿Cuánto es 144 dividido entre 12?
+analysis	simple	none	Calculate the total after a 15% discount on €240.
+analysis	simple	none	Tengo 8 cajas con 12 unidades cada una, ¿cuántas unidades son?
+analysis	moderate	none	Analiza si me compensa la tarifa A de 12 euros fijos más 0,1 por unidad frente a B de 0,3 por unidad.
+analysis	moderate	none	Deduce la recurrencia temporal de un algoritmo divide y vencerás con cuatro subproblemas de tamaño n/2 y combinación lineal.
+analysis	moderate	none	Prove that the square root of 2 is irrational.
+analysis	hard	none	Analiza la convergencia de un método iterativo no lineal cerca de un punto fijo mediante la matriz jacobiana y discute el caso singular.
+analysis	simple	none	Comparamos un contrato de 65 euros al mes con otro de 48. ¿Cuál es la diferencia mensual?
+action	simple	simple	Crea un evento en mi calendario para mañana a las diez.
+action	simple	simple	Envía el correo que acabo de aprobar al destinatario indicado.
+action	simple	simple	Rename the file notes.txt to archive.txt in the project directory.
+action	moderate	complex	Configura una regla de filtrado en mi correo y comprueba que clasifica correctamente tres mensajes.
+action	moderate	complex	Actualiza una dependencia en mi repositorio, ejecuta las pruebas y verifica que no se rompe nada.
+action	moderate	complex	Organiza los documentos de una carpeta por proyecto y mueve los duplicados a una carpeta de revisión.
+action	hard	complex	Realiza una migración de un servicio a otro servidor con copia de seguridad, rollback, verificación de integridad y corte coordinado.
+action	simple	simple	Crea una reunión con el equipo el jueves a las 16:00.
+action	simple	simple	Marca como leída la última notificación en la aplicación.
+action	simple	simple	Create a folder named invoices-2026 in my drive.
+action	simple	simple	Cambia el título de la nota seleccionada a Pendientes.
+action	moderate	complex	Configura una automatización de luces y comprueba el funcionamiento en dos horarios.
+action	moderate	complex	Reorganiza las etiquetas del correo y comprueba que las reglas existentes siguen funcionando.
+action	moderate	complex	Aplica el parche en el repositorio y ejecuta la suite de pruebas, sin publicar.
+action	hard	complex	Coordina la restauración de tres máquinas virtuales tras un fallo de almacenamiento, verificando copias y consistencia antes de reactivar servicios.
+action	moderate	complex	Cambia el puerto del servicio y del proxy inverso y valida la conexión.

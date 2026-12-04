@@ -1,0 +1,98 @@
+[
+  {
+    "id": "h01",
+    "prompt": "Buenas, ¿cómo estás?",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h02",
+    "prompt": "What is the boiling point of water at sea level?",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h03",
+    "prompt": "Calcula cuánto ahorro al año si guardo 350 euros cada mes.",
+    "task": "analysis",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h04",
+    "prompt": "Rewrite this politely: Send me the document now.",
+    "task": "writing",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h05",
+    "prompt": "Implementa una función Python que compruebe si un número es par.",
+    "task": "coding",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "h06",
+    "prompt": "Busca en mi calendario qué reuniones tengo mañana.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "h07",
+    "prompt": "Find the latest invoice total in my accounting app.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "h08",
+    "prompt": "Explícame qué es la memoria virtual con un ejemplo sencillo.",
+    "task": "conversation",
+    "min": 1,
+    "max": 2,
+    "tools": "none"
+  },
+  {
+    "id": "h09",
+    "prompt": "Compara tres sistemas de archivos a partir de sus documentaciones oficiales.",
+    "task": "research",
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "h10",
+    "prompt": "Debug a sporadic use-after-free in a multithreaded C service and propose a fix.",
+    "task": "coding",
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "h11",
+    "prompt": "Configura una tarea de backup incremental y verifica que se puede restaurar.",
+    "task": "action",
+    "min": 2,
+    "max": 4,
+    "tools": "complex"
+  },
+  {
+    "id": "h12",
+    "prompt": "Demuestra que un algoritmo de ordenación termina y conserva los elementos de la entrada.",
+    "task": "analysis",
+    "min": 2,
+    "max": 4,
+    "tools": "none"
+  }
+]

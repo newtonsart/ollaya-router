@@ -36,6 +36,82 @@ def requirements(a,cfg):
     tolerance=.12 if complexity<=1 and risk==0 else .06 if complexity<=2 and risk<2 else .025
     return task,w,complexity,tools,context,tolerance
 
+def adequacy_requirements(a,cfg):
+    """Task relevance and ordinal difficulty, independent of price/model names."""
+    task,_,r,tools,context,_=requirements(a,cfg)
+    d=a.get("difficulty")
+    if d and d.get("probabilities"):
+        # An ordinal distribution is more informative than a noisy mode.
+        probs=d["probabilities"]
+        levels=(("simple",1),("moderate",2),("hard",3),("exceptional",5))
+        cumulative=0.
+        for label,value in levels:
+            cumulative+=probs.get(label,0.)
+            if cumulative>=.5:
+                r=value
+                break
+        # Resolve close simple/moderate calls toward economy only when
+        # the aggregate probability of difficult work is small.
+        if (r==2 and probs.get("simple",0)>=.4
+                and probs.get("hard",0)+probs.get("exceptional",0)<=.2):
+            r=1
+    risk=a["precision"]
+    critical=risk["value"]=="critical" and risk["confidence"]>=cfg["confidence_threshold"]
+    if critical: r=max(3,r)
+    w={task:1.0}
+    # Ordinary tasks need their primary ability, not frontier reasoning.
+    if r>=2:
+        if task!="reasoning": w["reasoning"]={2:.25,3:.5,4:.75,5:1.}[r]
+        if r>=3:
+            for k,v in a["task"].get("probabilities",{}).items():
+                dim=TASK_DIM.get(k)
+                if dim and dim!=task and v>=.25:
+                    w[dim]=max(w.get(dim,0),min(.5,v))
+    if tools:
+        w["tools"]=.5 if tools==1 else 1.
+        if tools==2: w["agentic"]=max(w.get("agentic",0),.5)
+    # A strong safety signal keeps a tight quality constraint.
+    tolerance=.12 if r<=1 else .06 if r==2 else .025
+    return task,w,r,tools,context,tolerance
+
+# Stable relevance priority, with coverage as a minimum, not the objective.
+# Keep the entire imported catalog available as a fallback.
+PREFERRED={**PANELS,
+    "tools":("bfcl_overall_accuracy","toolathlon_verified_pass1","aa_tau2",
+             "livebench_browser","bh_automation_1_0_6")}
+def metric_panel(eligible,task,weights):
+    rows=list(eligible)
+    panel={}
+    for d in [task]+sorted((d for d in weights if d!=task),key=lambda d:(-weights[d],d)):
+        options=[(metric,[row for row in rows if metric in row[1]["base"]])
+                 for metric in PREFERRED[d] if metric not in panel.values()]
+        if not options:
+            if d==task: return {},[]
+            continue
+        required=math.ceil(.60*len(rows))
+        selected=next((x for x in options if len(x[1])>=required),None)
+        if selected is None:
+            if d!=task: continue
+            selected=max(options,key=lambda x:len(x[1]))
+        metric,present=selected
+        if not present: return {},[]
+        panel[d]=metric
+        rows=present
+    return panel,rows
+
+def adequacy_threshold(ranked,complexity,tolerance):
+    """Provisional cohort-relative target; not a probability of success."""
+    # A model with more measured effort variants must not get extra votes.
+    per_model={}
+    for m,p,q,e,score,*_ in ranked:
+        key=m["provider"],m["id"]
+        per_model[key]=max(score,per_model.get(key,0.))
+    best=max(per_model.values())
+    centre=median(per_model.values())
+    strength=0. if complexity<=1 else .5 if complexity==2 else 1.
+    return max(0.,centre+strength*(best-centre)-tolerance)
+
+
 def coverage(weights,panel):
     return sum(weights[d] for d in panel)/sum(weights.values())
 
@@ -75,7 +151,7 @@ def base_panel(eligible,task,weights):
         rows=present
     return panel,rows
 
-def joint_panel(rows,task,weights,base):
+def joint_panel(rows,task,weights,base,prioritized=False):
     """Require a comparable primary effort curve and majority model coverage.
 
     A secondary reasoning score alone cannot justify reducing thinking on an
@@ -86,8 +162,12 @@ def joint_panel(rows,task,weights,base):
     pool=list(rows)
     for d in [task]+sorted((d for d in base if d!=task),key=lambda d:(-weights[d],d)):
         options=[(i,metric,[row for row in pool if has_curve(row[1],metric,row[3])])
-                 for i,metric in enumerate(PANELS[d])]
-        _,metric,present=max(options,key=lambda x:(len(x[2]),-x[0]))
+                 for i,metric in enumerate(PREFERRED[d] if prioritized else PANELS[d])
+                 if not prioritized or (metric not in exact.values() and all(other==d or value!=metric for other,value in base.items()))]
+        if not options:
+            if d==task: return {},[]
+            continue
+        _,metric,present=next((x for x in options if len(x[2])>=needed),max(options,key=lambda x:(len(x[2]),-x[0]))) if prioritized else max(options,key=lambda x:(len(x[2]),-x[0]))
         if len(present)<needed:
             if d==task: return {},[]
             continue
@@ -97,14 +177,14 @@ def joint_panel(rows,task,weights,base):
         return {},[]
     return exact,pool
 
-def fallback_efforts(p,task,efforts,complexity,tolerance):
+def fallback_efforts(p,task,efforts,complexity,tolerance,prioritized=False):
     """Use a primary-task curve locally; otherwise an explicit complexity estimate.
 
     Local curves cannot be interpreted as a common cross-model effort score.
     """
     options=[(sum(metric in p.get("efforts",{}).get(e,{}) for e in efforts),-i,metric)
-             for i,metric in enumerate(PANELS[task])]
-    count,_,metric=max(options)
+             for i,metric in enumerate(PREFERRED[task] if prioritized else PANELS[task])]
+    count,_,metric=next((x for x in options if x[0]>=2),max(options)) if prioritized else max(options)
     if count>=2:
         measured=[(e,*effort_value(p,metric,e)) for e in efforts]
         measured=[(e,v,k) for e,v,k in measured if k]
@@ -148,7 +228,8 @@ def resource_cost(m,p,effort,quota,factor):
 
 def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
     if not evidence: return None
-    task,weights,complexity,tools,context,tolerance=requirements(a,cfg)
+    adaptive=cfg.get("benchmark_strategy")=="adequacy-v1"
+    task,weights,complexity,tools,context,tolerance=(adequacy_requirements if adaptive else requirements)(a,cfg)
     eligible=[]
     for m in catalog.get("models",[]):
         quota=m.get("quota")
@@ -162,9 +243,10 @@ def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
         p=profile_for(m,evidence["profiles"])
         if p: eligible.append((m,p,quota,efforts))
     if not eligible: return None
-    base,models=base_panel(eligible,task,weights)
+    base,models=(metric_panel if adaptive else base_panel)(eligible,task,weights)
     if task not in base or coverage(weights,base)<MIN_COVERAGE: return None
-    exact,pool=joint_panel(models,task,weights,base)
+    simple=adaptive and complexity<=1
+    exact,pool=({},[]) if simple else joint_panel(models,task,weights,base,prioritized=adaptive)
     ranked=[]
     if exact:
         panel={**base,**exact}
@@ -194,11 +276,19 @@ def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
         for m,p,quota,efforts in models:
             score,cov=quality(weights,base,p["base"])
             if score is None or cov<MIN_COVERAGE: continue
-            for effort,kind,metric,value in fallback_efforts(p,task,efforts,complexity,tolerance):
+            if simple:
+                # The broad benchmark is a model-level proxy, not a measured
+                # result at None/Low. Keep this explicit and Shadow-only.
+                floor=1 if tools else 0
+                effort=next((e for e in efforts if EFFORTS.index(e)>=floor),None)
+                choices=[(effort,"simple_complexity_fallback",None,None)] if effort else []
+            else:
+                choices=fallback_efforts(p,task,efforts,complexity,tolerance,prioritized=adaptive)
+            for effort,kind,metric,value in choices:
                 ranked.append((m,p,quota,effort,score,cov,kind,{task:metric} if metric else {},value))
     if not ranked: return None
     best=max(x[4] for x in ranked)
-    required=max(0.,best-tolerance)
+    required=adequacy_threshold(ranked,complexity,tolerance) if adaptive else max(0.,best-tolerance)
     shortlist=[x for x in ranked if x[4]+1e-12>=required]
     factors=cost_factors([p for _,p,_,_ in eligible])
     # Use measured output tokens only if the entire shortlist shares one suite.
@@ -215,7 +305,7 @@ def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
     return {"model":m["id"],"provider":m["provider"],"effort":effort,
             "verified_model":False,"confidence":"tentative","quota_remaining_percent":quota,
             "billing":m.get("billing"),"input_price":m.get("input_price"),"output_price":m.get("output_price"),
-            "effort_source":m.get("effort_source"),"policy":"joint-quality-constrained-v2",
+            "effort_source":m.get("effort_source"),"policy":"adequacy-v1" if adaptive else "joint-quality-constrained-v2",
             "benchmark_score":round(score,4),"benchmark_coverage":round(cov,4),
             "benchmark_date":evidence["generated_at"],"benchmark_source":evidence.get("source",SOURCE),
             "benchmark_source_dates":evidence.get("source_dates",{}),
@@ -224,5 +314,7 @@ def choose_benchmark(a,cfg,catalog,evidence,quota_hint=None):
             "quality_required":round(required,4),"quality_basis":"joint" if exact else "model_proxy",
             "effective_cost_proxy":round(cost,6) if cost is not None else None,"cost_basis":cost_basis,
             "complexity":complexity,"candidate_count":len(ranked),"effort_metrics":effort_metrics,
+            "quality_anchor":"cohort_adaptive" if adaptive else "frontier",
+            "requirement_weights":weights,
             "effort_score":round(effort_score,4) if effort_score is not None else None,
             "model_proxy_metrics":{d:v for d,v in panel.items() if d not in exact}}

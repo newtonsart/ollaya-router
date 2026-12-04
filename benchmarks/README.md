@@ -104,3 +104,134 @@ No real answer was generated or evaluated. Codex-exhausted scenarios never
 selected Codex. Changing the simulated quota from 80% to 10% changed seven
 routes for Codex and five for the shared Gemini pool. These are policy
 observations, not measured success or real subscription cost.
+
+
+## Adaptive adequacy experiment (0.7.4)
+
+Use the same existing cache files and simulated inventory, not any provider:
+
+```bash
+python3 benchmarks/evaluate_routes.py --rubric task-v2 --strategy adequacy-v1 --cache-dir ~/.hermes/plugin-data/ollaya-router --output /tmp/adequacy.jsonl
+python3 benchmarks/evaluate_routes.py --rubric task-v2 --strategy adequacy-v1 --cases benchmarks/holdout_routes.json --cache-dir ~/.hermes/plugin-data/ollaya-router --output /tmp/adequacy-comparison.jsonl
+```
+
+December 3, 2026, Decima Small; original complexity-v1/frontier versus task-v2/
+adequacy-v1. Exact task label matches: 8/14 -> 10/14 on development prompts,
+7/12 -> 9/12 on comparison prompts. Across the 15 labelled simple prompts,
+10/15 -> 15/15 task labels correct. Effective difficulty in reference range:
+10/14 -> 12/14 and 8/12 -> 9/12. The comparison prompts include some previously
+used examples; results are not an independent statistical estimate of
+generalization. The task rubric was selected on development prompts; the
+comparison outcomes were inspected during policy design.
+
+For an apples-to-apples resource proxy across different recommendations,
+use reference output price times the fixed ordinal effort factors
+[1, 1.5, 2, 3, 5, 8] times 1.25 (equal simulated 80% remaining quota).
+For simple requests the total index fell from 131.25 to 66.875 on development,
+and 146.875 to 72.5 on comparison prompts, or 278.125 to 139.375 overall
+(-49.89%). This is not a forecast of actual token or subscription consumption.
+
+Some complex tasks are still misclassified as action/coding, and some simple
+tasks are given excessive tool or reasoning requirements. Examples of changed
+recommendations (all simulated): greeting Hydrogen Medium -> Luna None;
+translation Neon Low -> Luna None; simple C function Neon Low -> Sol 6.1 Low;
+invoice lookup Sol 6.1 Low -> Terra Low. Deadlock diagnosis and database
+recovery remain Neon High. A general explanation of mutexes got more expensive
+because the revised classifier incorrectly categorized it as action. No
+provider inference was run; answer quality and real quota burn remain untested.
+The new policy is experimental Shadow only. Keep the frontier strategy as a
+reversible fallback and collect a new independent evaluation set before Auto.
+
+
+## Fresh evaluation of the 0.7.4 candidate
+
+A further 26 synthetic prompts in `fresh_routes.json`, including four with
+short preceding conversations, were labelled before testing. No changes were
+made to the routing policy or rubrics during this evaluation.
+
+```bash
+python3 benchmarks/evaluate_routes.py --rubric complexity-v1 --strategy frontier --cases benchmarks/fresh_routes.json --cache-dir ~/.hermes/plugin-data/ollaya-router --output /tmp/fresh-old.jsonl
+python3 benchmarks/evaluate_routes.py --rubric task-v2 --strategy adequacy-v1 --cases benchmarks/fresh_routes.json --cache-dir ~/.hermes/plugin-data/ollaya-router --output /tmp/fresh-new.jsonl
+python3 benchmarks/evaluate_routes.py --strategy adequacy-v1 --cases benchmarks/fresh_routes.json --cache-dir ~/.hermes/plugin-data/ollaya-router --input /tmp/fresh-old.jsonl --output /tmp/fresh-old-adaptive.jsonl
+```
+
+Same Decima Small and simulated 13-model inventory with 80% quota remaining:
+
+| Classifier / policy | Exact task | Simple task | Tools | Difficulty in range | Simple cost index | Other cost index |
+|---|---:|---:|---:|---:|---:|---:|
+| complexity-v1 / frontier | 19/26 | 9/13 | 14/26 | 18/26 | 348.4375 | 518.75 |
+| complexity-v1 / adequacy-v1 | 19/26 | 9/13 | 14/26 | 17/26 | 246.25 | 419.375 |
+| task-v2 / frontier | 15/26 | 7/13 | 14/26 | 18/26 | 289.0625 | 475 |
+| task-v2 / adequacy-v1 | 15/26 | 7/13 | 14/26 | 17/26 | 230 | 413.125 |
+| Manual labels / frontier | 26/26 | 13/13 | 26/26 | 26/26 | 189.0625 | 609.375 |
+| Manual labels / adequacy-v1 | 26/26 | 13/13 | 26/26 | 26/26 | 54.375 | 590.625 |
+
+The revised task rubric regressed on these new prompts, most notably coding
+(4/5 to 0/5). Do not conclude it generalizes from the earlier comparison.
+Both classifiers have substantial tool classification error. Median local
+latency: 1146 ms and 1139 ms. The adaptive policy decreases the cost index,
+particularly with manually labelled inputs, but does not validate answer
+quality or actual subscription consumption. Some individual simple requests
+still receive high thinking. With the original rubric and adaptive policy,
+all 208 combinations of 26 prompts and eight simulated quota conditions
+passed available-route, supported effort, unique benchmark, quality threshold,
+and shuffled-catalog determinism checks. Exhausting every pool caused 26/26
+abstentions. No provider inference or live quota queries were performed.
+
+Recommendation: keep the original classifier rubric until a better rubric
+passes a new evaluation; evaluate the adaptive policy separately in Shadow.
+
+
+## Balanced classifier matrix (96 fresh cases)
+
+December 3, 2026. `classifier_matrix.tsv` contains 16 synthetic cases for
+each of six task labels (eight development and eight validation cases per
+label). Labels were fixed before testing. `evaluate_classifier_matrix.py`
+evaluates five task questions, two difficulty questions and two tools questions
+plus the unchanged precision/context questions in one local request per case.
+A pilot confirmed identical probabilities for the original question set with
+and without additional questions. No provider inference or live usage calls.
+
+Run in small batches:
+```bash
+python3 benchmarks/evaluate_classifier_matrix.py dev 0 8
+python3 benchmarks/evaluate_classifier_matrix.py holdout 0 8
+```
+Repeat for offsets 8, 16, 24, 32, 40. Raw synthetic results are written to
+/tmp; aggregate results and confusion counts are in
+`classifier_matrix_results.json`.
+
+| Task question / probability ensemble | Dev | Validation | Total |
+|---|---:|---:|---:|
+| Original | 33/48 | 34/48 | 67/96 |
+| task-v2 | 32/48 | 29/48 | 61/96 |
+| output | 17/48 | 22/48 | 39/96 |
+| verbs | 23/48 | 32/48 | 55/96 |
+| examples | 31/48 | 24/48 | 55/96 |
+| original + examples | 35/48 | 33/48 | 68/96 |
+| four English questions | 34/48 | 32/48 | 66/96 |
+| original + output | 31/48 | 33/48 | 64/96 |
+| all five | 33/48 | 37/48 | 70/96 |
+
+The dev-selected ensemble (original + examples) did not improve validation.
+The five-question ensemble was best only when inspecting validation, so a
+fresh validation set would be needed to claim that it generalizes. Its
+per-task total versus baseline: action 15/16 vs 14/16, analysis 15/16 vs 15/16,
+coding 14/16 vs 11/16, conversation 7/16 vs 8/16, research 13/16 vs 13/16,
+writing 6/16 vs 6/16. Exact labels are manual engineering judgments.
+
+| Axis / question | Dev exact | Validation exact | Over (total) | Under (total) |
+|---|---:|---:|---:|---:|
+| difficulty original | 27 | 34 | 24 | 11 |
+| difficulty concise | 30 | 26 | 31 | 9 |
+| tools original | 31 | 30 | 23 | 12 |
+| tools explicit | 27 | 29 | 33 | 7 |
+
+Difficulty above compares raw ordinal class, not the policy's effective
+difficulty. The full 11-question experimental matrix median local latency
+was about 2.95 seconds on each split. No standalone ensemble latency was
+measured here. Neither the question variants nor ensembles were deployed.
+Do not optimize further on this validation set; keep the original questions
+for now and investigate a separate task classifier or more capable local
+decision model using a new test set. Synthetic tasks are balanced and some
+are close paraphrases; performance is not a representative live accuracy rate.

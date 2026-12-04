@@ -109,5 +109,6 @@
   "verified_decision_models": [],
   "discover_models": true,
   "benchmark_routing": true,
-  "benchmark_rubric": "legacy"
+  "benchmark_rubric": "legacy",
+  "benchmark_strategy": "frontier"
 }

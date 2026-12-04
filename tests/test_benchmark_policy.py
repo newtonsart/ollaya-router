@@ -231,3 +231,69 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(len(PANELS),7)
         self.assertNotIn("aa_long_context_reasoning",METRICS)
         self.assertNotIn("aa-lcr::1.1",HEAVEN_METRICS)
+
+
+    def test_adaptive_cost_prefers_adequate_model_on_simple_task(self):
+        from benchmark_test_plugin.benchmark_policy import adequacy_requirements
+        cfg={**self.cfg,"benchmark_strategy":"adequacy-v1"}
+        models=[{**model("cheap","p"),"efforts":["none","low","medium","high"]},model("mid","q"),model("best","q")]
+        evidence={"generated_at":"2026-12-03","profiles":{
+          "p/cheap":profile(.72,price=1),"q/mid":profile(.83,price=4),"q/best":profile(.95,price=10)}}
+        a=answer(task="coding",difficulty="simple")
+        self.assertEqual(adequacy_requirements(a,cfg)[1],{"coding":1.})
+        simple=choose_benchmark(a,cfg,{"models":models},evidence)
+        self.assertEqual((simple["model"],simple["effort"]),("cheap","none"))
+        self.assertEqual(simple["effort_evidence"],"simple_complexity_fallback")
+        hard=choose_benchmark(answer(task="coding",difficulty="hard"),cfg,{"models":models},evidence)
+        self.assertGreater(hard["quality_required"],simple["quality_required"])
+        self.assertEqual(hard["model"],"best")
+        self.assertNotEqual(choose_benchmark(a,cfg,{"models":[{**models[0],"quota":0},*models[1:]]},evidence)["model"],"cheap")
+
+    def test_adaptive_difficulty_distribution(self):
+        from benchmark_test_plugin.benchmark_policy import adequacy_requirements
+        a=answer(difficulty="moderate")
+        a["difficulty"]={"value":"moderate","confidence":.44,
+            "probabilities":{"simple":.41,"moderate":.44,"hard":.08,"exceptional":.07}}
+        self.assertEqual(adequacy_requirements(a,self.cfg)[2],1)
+        a["difficulty"]={"value":"moderate","confidence":.45,
+            "probabilities":{"simple":.04,"moderate":.45,"hard":.42,"exceptional":.09}}
+        self.assertEqual(adequacy_requirements(a,self.cfg)[2],3)
+        a["difficulty"]={"value":"simple","confidence":.9}
+        a["precision"]={"value":"critical","confidence":.95}
+        self.assertEqual(adequacy_requirements(a,self.cfg)[2],3)
+
+    def test_adaptive_uses_relevant_metric_before_coverage_max(self):
+        from benchmark_test_plugin.benchmark_policy import metric_panel
+        rows=[]
+        for i in range(5):
+            p=profile(.8)
+            p["base"]["epoch_arc_agi_2"]=[.95]
+            if i>=3: p["base"].pop("livebench_reasoning")
+            rows.append((model(str(i),"p"),p,90,["low","high"]))
+        panel,selected=metric_panel(rows,"reasoning",{"reasoning":1.})
+        self.assertEqual(panel,{"reasoning":"livebench_reasoning"})
+        self.assertEqual(len(selected),3)
+
+    def test_adaptive_joint_never_double_counts_automation(self):
+        from benchmark_test_plugin.benchmark_policy import metric_panel,joint_panel
+        rows=[]
+        for i in range(3):
+            p={"base":{"bh_automation_1_0_6":[.8],"livebench_browser":[.7]},
+               "efforts":{"low":{"bh_automation_1_0_6":[.7]},"high":{"bh_automation_1_0_6":[.9]}}}
+            rows.append((model(str(i),"p"),p,90,["low","high"]))
+        weights={"agentic":1.,"tools":1.}
+        base,selected=metric_panel(rows,"agentic",weights)
+        self.assertEqual(len(set(base.values())),len(base))
+        exact,_=joint_panel(selected,"agentic",weights,base,prioritized=True)
+        self.assertEqual(exact,{"agentic":"bh_automation_1_0_6"})
+        panel={**base,**exact}
+        self.assertEqual(len(set(panel.values())),len(panel))
+
+    def test_adaptive_threshold_counts_each_model_once(self):
+        from benchmark_test_plugin.benchmark_policy import adequacy_threshold
+        a,b,c=model("a","p"),model("b","p"),model("c","p")
+        ranked=[(a,{},90,"low",.6),(b,{},90,"low",.8),(c,{},90,"low",.95)]
+        required=adequacy_threshold(ranked,1,.12)
+        self.assertAlmostEqual(required,.68)
+        self.assertEqual(required,adequacy_threshold(ranked+[ranked[-1]]*10,1,.12))
+        self.assertGreater(adequacy_threshold(ranked,3,.025),required)

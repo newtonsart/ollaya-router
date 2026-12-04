@@ -2,7 +2,7 @@
 
 Local, multidimensional model and reasoning-effort routing for [Hermes Agent](https://github.com/NousResearch/hermes-agent).
 
-**Development preview (0.7.3).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
+**Development preview (0.7.4).** Manual and Shadow are implemented; Auto is experimental and gated. Not yet listed in the Hermes catalog or endorsed by Nous Research.
 
 ## Features
 
@@ -73,6 +73,43 @@ small improvement with `decima:small`; see [the evaluation](benchmarks/README.md
 Choose the decision model normally via `/router model NAME`.
 The alternative classifier has shorter context; truncated decisions remain
 unavailable. The experiment is not a verified automatic-routing model.
+
+### Optional adaptive adequacy policy (experimental)
+
+Set `benchmark_strategy: "adequacy-v1"` with `benchmark_rubric: "complexity-v1"`
+to try the experimental cost-sensitive routing policy in Shadow. The alternative
+`task-v2` rubric changes the task question (Spanish deliverable-focused criteria);
+it is optional and regressed on fresh evaluation cases. Fixed-preset decision
+models do not accept arbitrary revised questions; use their compatible rubric
+(e.g. `complexity-v1` for the experimental E5 V5 preset). The default remains
+`frontier` with the legacy rubric for compatibility. The adaptive policy:
+
+- Uses the primary task with weight 1. Simple tasks have no automatic secondary
+  reasoning weight; moderate/hard tasks add .25/.5–1 for reasoning if not the
+  primary dimension. Alternative task scores are capped at .5 and only added
+  for hard tasks when the classifier probability is at least .25. Simple tools
+  add .5, complex tools add 1 and at least .5 for agentic capability.
+- Prefers the first relevant metric covering at least 60% of the comparable
+  candidates, with fallback to coverage selection for a missing primary metric.
+  The tools panel prioritizes BFCL, Toolathlon, Tau2, browser, then AutomationBench.
+  A benchmark cannot contribute twice to a panel. Joint effort coverage and
+  eligibility checks are unchanged.
+- For simple/moderate/hard tasks, the quality floor is respectively the median
+  model score minus .12, halfway between median and maximum minus .06, and
+  maximum minus .025 (floored at zero). Each model contributes once, regardless
+  of how many effort variants were measured. Minimize cost within that band.
+  These cohort-relative thresholds are heuristics, not success probabilities.
+- For simple tasks, use the lowest supported effort (at least Low if tools are
+  needed); the broad model-level benchmark is explicitly a proxy, not evidence
+  of performance at the selected effort. Moderate/hard tasks still evaluate
+  measured effort curves when comparable. A confident critical-risk signal
+  imposes the hard quality constraint.
+- Estimates ordinal difficulty using the median of the classifier distribution,
+  resolving a close simple/moderate result toward simple only when simple has
+  at least .4 probability and hard/exceptional together have at most .2.
+
+See the [local evaluation](benchmarks/README.md). Neither option enables Auto,
+changes actual provider requests in Shadow, or establishes real answer quality.
 
 ### Dynamic model inventory (experimental)
 

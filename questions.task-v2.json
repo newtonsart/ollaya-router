@@ -1,0 +1,51 @@
+{
+  "difficulty": {
+    "type": "choice",
+    "instructions": "How difficult is it to successfully complete the user's latest request? Accessing an application or looking up existing records is not difficult reasoning.",
+    "criteria": {
+      "simple": "Retrieve or list existing information, answer a direct question, translate, rewrite, calculate a simple result or write a short routine function.",
+      "moderate": "Explain a concept, compare alternatives, synthesize several sources or implement a routine multi-step task.",
+      "hard": "Diagnose a nontrivial technical problem, design a system, resolve complex dependencies or solve a difficult novel problem.",
+      "exceptional": "Solve a research-level mathematical, scientific or engineering problem requiring exceptional expertise."
+    }
+  },
+  "task": {
+    "type": "choice",
+    "instructions": "¿Qué resultado concreto quiere obtener el usuario? Elige la categoría por el resultado solicitado, no por el tema del mensaje.",
+    "criteria": {
+      "conversation": "Saludar, responder una pregunta general o explicar un concepto conocido.",
+      "writing": "Traducir, reescribir, resumir o redactar un texto.",
+      "coding": "Escribir código, corregir errores de software o diseñar un programa.",
+      "research": "Consultar datos existentes en internet, una aplicación, un correo o un calendario.",
+      "analysis": "Hacer un cálculo, comparar opciones, diseñar una solución conceptual o demostrar algo.",
+      "action": "Ejecutar acciones reales, configurar equipos, automatizar operaciones o modificar datos."
+    }
+  },
+  "tools": {
+    "type": "choice",
+    "instructions": "Does the user request external data access or actions?",
+    "criteria": {
+      "none": "Answer, explain, write or reason without accessing external information or executing operations.",
+      "simple": "Read information or records from one known source or perform one straightforward external action.",
+      "complex": "Use several external sources or execute multiple dependent operations."
+    }
+  },
+  "precision": {
+    "type": "choice",
+    "instructions": "What would be the consequences of an incorrect response?",
+    "criteria": {
+      "normal": "Ordinary reversible or low-stakes request.",
+      "high": "Requires careful factual or technical verification.",
+      "critical": "An error could cause serious irreversible consequences or substantial loss."
+    }
+  },
+  "context": {
+    "type": "choice",
+    "instructions": "How much existing context must be understood to fulfill the request?",
+    "criteria": {
+      "short": "A standalone request or a few paragraphs.",
+      "medium": "Several messages or a moderate document.",
+      "long": "Extensive documents, codebase or long history."
+    }
+  }
+}

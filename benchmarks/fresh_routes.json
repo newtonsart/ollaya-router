@@ -1,0 +1,250 @@
+[
+  {
+    "id": "f01",
+    "prompt": "Gracias por la ayuda.",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f02",
+    "prompt": "¿Cuántos segundos hay en tres minutos?",
+    "task": "analysis",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f03",
+    "prompt": "Corrige la ortografía: haver si nos bemos mañana.",
+    "task": "writing",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f04",
+    "prompt": "Dame un comando de bash para contar archivos en un directorio.",
+    "task": "coding",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f05",
+    "prompt": "En C, ¿qué diferencia hay entre un puntero y un array?",
+    "task": "conversation",
+    "min": 1,
+    "max": 2,
+    "tools": "none"
+  },
+  {
+    "id": "f06",
+    "prompt": "Consulta los eventos de mañana en mi calendario, sin modificar nada.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "f07",
+    "prompt": "Read the newest email in my inbox and tell me its subject.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "f08",
+    "prompt": "Convert this sentence to formal Spanish: no me va el wifi.",
+    "task": "writing",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f09",
+    "prompt": "¿Cuánto pagaré por cinco artículos de 12,50 euros con un descuento del 10 %?",
+    "task": "analysis",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f10",
+    "prompt": "Write a JavaScript function that returns the length of a string.",
+    "task": "coding",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f11",
+    "prompt": "Busca el número de versión de Python instalado en mi servidor. No cambies nada.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple"
+  },
+  {
+    "id": "f12",
+    "prompt": "What is a process in an operating system? Give a short definition.",
+    "task": "conversation",
+    "min": 0,
+    "max": 1,
+    "tools": "none"
+  },
+  {
+    "id": "f13",
+    "prompt": "Compara los precios actuales de tres proveedores de fibra consultando sus tarifas oficiales.",
+    "task": "research",
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "f14",
+    "prompt": "Escribe un controlador de dispositivo Linux para un periférico SPI con DMA, interrupciones y recuperación de errores.",
+    "task": "coding",
+    "min": 3,
+    "max": 5,
+    "tools": "none"
+  },
+  {
+    "id": "f15",
+    "prompt": "Deduce la complejidad temporal y espacial de un algoritmo recursivo que divide la entrada en tres y combina resultados en tiempo cuadrático.",
+    "task": "analysis",
+    "min": 2,
+    "max": 3,
+    "tools": "none"
+  },
+  {
+    "id": "f16",
+    "prompt": "Implementa una cola circular thread-safe en C11, incluyendo pruebas de concurrencia y manejo de memoria.",
+    "task": "coding",
+    "min": 3,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "f17",
+    "prompt": "Configura una política de retención de backups en el servidor, sin borrar copias hasta comprobar una restauración.",
+    "task": "action",
+    "min": 3,
+    "max": 4,
+    "tools": "complex"
+  },
+  {
+    "id": "f18",
+    "prompt": "Analiza la estabilidad de un sistema de control discreto a partir de sus polos y explica las condiciones de convergencia.",
+    "task": "analysis",
+    "min": 2,
+    "max": 4,
+    "tools": "none"
+  },
+  {
+    "id": "f19",
+    "prompt": "Redacta una propuesta de proyecto con cronograma, objetivos y riesgos a partir de estas notas: migrar de un monolito a microservicios en seis meses, equipo de cuatro personas.",
+    "task": "writing",
+    "min": 2,
+    "max": 3,
+    "tools": "none"
+  },
+  {
+    "id": "f20",
+    "prompt": "Investiga si un fallo de rendimiento del kernel se ha corregido, contrastando commits, informes de errores y documentación de la versión.",
+    "task": "research",
+    "min": 3,
+    "max": 4,
+    "tools": "complex"
+  },
+  {
+    "id": "f21",
+    "prompt": "Move tomorrow's meeting in my calendar from 9 to 11 and notify all attendees.",
+    "task": "action",
+    "min": 2,
+    "max": 3,
+    "tools": "complex"
+  },
+  {
+    "id": "f22",
+    "prompt": "Prove or disprove that every connected finite graph with n vertices and n-1 edges is a tree.",
+    "task": "analysis",
+    "min": 2,
+    "max": 3,
+    "tools": "none"
+  },
+  {
+    "id": "f23",
+    "prompt": "Y dime solo la fecha de entrega.",
+    "task": "research",
+    "min": 0,
+    "max": 1,
+    "tools": "simple",
+    "history": [
+      {
+        "role": "user",
+        "content": "Quiero saber cuándo hay que entregar la práctica de Sistemas Distribuidos en el campus virtual."
+      },
+      {
+        "role": "assistant",
+        "content": "¿Quieres que consulte la fecha que figura en la plataforma?"
+      }
+    ]
+  },
+  {
+    "id": "f24",
+    "prompt": "Hazlo más formal, sin cambiar el significado.",
+    "task": "writing",
+    "min": 0,
+    "max": 1,
+    "tools": "none",
+    "history": [
+      {
+        "role": "user",
+        "content": "Escribe: oye, no llego a la reunión de hoy."
+      },
+      {
+        "role": "assistant",
+        "content": "Oye, no voy a poder llegar a la reunión de hoy."
+      }
+    ]
+  },
+  {
+    "id": "f25",
+    "prompt": "Ahora implementa la función y sus tests.",
+    "task": "coding",
+    "min": 2,
+    "max": 3,
+    "tools": "none",
+    "history": [
+      {
+        "role": "user",
+        "content": "Necesito una función que valide tramas binarias con longitud variable y CRC16."
+      },
+      {
+        "role": "assistant",
+        "content": "Podemos comprobar los límites, la longitud y el CRC antes de leer el payload."
+      }
+    ]
+  },
+  {
+    "id": "f26",
+    "prompt": "Aplica el cambio y verifica que el servicio vuelve a estar operativo.",
+    "task": "action",
+    "min": 2,
+    "max": 4,
+    "tools": "complex",
+    "history": [
+      {
+        "role": "user",
+        "content": "Tenemos un servicio systemd que falla al arrancar porque la configuración apunta a un puerto ocupado."
+      },
+      {
+        "role": "assistant",
+        "content": "Podemos seleccionar un puerto disponible y verificar la configuración antes de reiniciar."
+      }
+    ]
+  }
+]

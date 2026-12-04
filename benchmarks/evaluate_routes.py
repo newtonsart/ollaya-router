@@ -38,21 +38,24 @@ def reference(c):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model",default="decima:small")
-    parser.add_argument("--rubric",default="complexity-v1",choices=["legacy","complexity-v1"])
+    parser.add_argument("--rubric",default="complexity-v1",choices=["legacy","complexity-v1","task-v2"])
     parser.add_argument("--cache-dir",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--input",type=Path,help="Replay existing local classifier answers, no inference")
+    parser.add_argument("--strategy",default="frontier",choices=["frontier","adequacy-v1"])
+    parser.add_argument("--cases",type=Path,default=ROOT/"benchmarks/offline_cases.json")
     parser.add_argument("--start",type=int,default=0)
     parser.add_argument("--count",type=int,default=100)
     args=parser.parse_args()
     evidence=merge_sources(*[json.loads((args.cache_dir/name).read_text()) for name in ("benchmark-cache.json","benchmark-heaven-cache.json")])
     assert evidence
     cfg=json.loads((ROOT/"router.defaults.json").read_text())
-    cases=json.loads((ROOT/"benchmarks/offline_cases.json").read_text())[args.start:args.start+args.count]
+    cfg["benchmark_strategy"]=args.strategy
+    cases=json.loads(args.cases.read_text())[args.start:args.start+args.count]
     saved={x["id"]:x for x in map(json.loads,args.input.read_text().splitlines())} if args.input else {}
     with args.output.open("w") as out:
         for c in cases:
-            result=saved[c["id"]]["classification"] if args.input else decide([{"role":"user","content":c["prompt"]}],args.model,timeout=15,rubric=args.rubric)
+            result=saved[c["id"]]["classification"] if args.input else decide(c.get("history",[])+[{"role":"user","content":c["prompt"]}],args.model,timeout=15,rubric=args.rubric)
             a=result["answers"]
             d=choose_benchmark(a,cfg,fixture(),evidence)
             oracle=choose_benchmark(reference(c),cfg,fixture(),evidence)
@@ -60,6 +63,6 @@ def main():
             rec={"id":c["id"],"classification":result,"decision":d,"reference_decision":oracle,"scenarios":scenarios}
             out.write(json.dumps(rec)+"\n");out.flush()
             label=lambda x: (x["model"],x["effort"],x["benchmark_score"],x["quality_required"],x["effective_cost_proxy"]) if x else None
-            print(c["id"],"task",a["task"]["value"],"difficulty",requirements(a,cfg)[2],"tools",a["tools"]["value"],"recommendation",label(d),"reference",label(oracle),flush=True)
+            print(c["id"],"task",a["task"]["value"],"difficulty",d["complexity"] if d else None,"tools",a["tools"]["value"],"recommendation",label(d),"reference",label(oracle),flush=True)
 
 if __name__=="__main__":main()

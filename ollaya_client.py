@@ -8,6 +8,7 @@ from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHand
 BASE = "http://127.0.0.1:11435"
 QUESTIONS = json.loads((Path(__file__).parent / "questions.json").read_text())
 COMPLEXITY_QUESTIONS = json.loads((Path(__file__).parent / "questions.complexity.json").read_text())
+TASK_V2_QUESTIONS = json.loads((Path(__file__).parent / "questions.task-v2.json").read_text())
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -45,7 +46,7 @@ def normalize(result, questions=None):
     return answers
 
 def decide(state, model, timeout=15, rubric="legacy"):
-    questions={"legacy":QUESTIONS,"complexity-v1":COMPLEXITY_QUESTIONS}[rubric]
+    questions={"legacy":QUESTIONS,"complexity-v1":COMPLEXITY_QUESTIONS,"task-v2":TASK_V2_QUESTIONS}[rubric]
     start=time.monotonic()
     result=request("/api/decide", {"model":model,"state":state,"questions":questions,"keep_alive":"60s"},timeout=timeout)
     return {"answers":normalize(result,questions),"ms":round((time.monotonic()-start)*1000)}

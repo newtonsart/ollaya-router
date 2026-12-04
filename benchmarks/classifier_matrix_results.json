@@ -1,0 +1,460 @@
+{
+  "dev": {
+    "task": {
+      "correct": 33,
+      "by_task": {
+        "action": 7,
+        "analysis": 7,
+        "coding": 5,
+        "conversation": 5,
+        "research": 6,
+        "writing": 3
+      },
+      "confusion": {
+        "research->coding": 1,
+        "writing->coding": 1,
+        "conversation->research": 2,
+        "writing->research": 1,
+        "writing->action": 2,
+        "writing->conversation": 1,
+        "research->action": 1,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "analysis->action": 1,
+        "coding->action": 1,
+        "action->research": 1,
+        "coding->analysis": 1
+      }
+    },
+    "task_v2": {
+      "correct": 32,
+      "by_task": {
+        "action": 7,
+        "analysis": 5,
+        "coding": 4,
+        "conversation": 5,
+        "research": 5,
+        "writing": 6
+      },
+      "confusion": {
+        "research->action": 3,
+        "writing->action": 2,
+        "coding->action": 3,
+        "conversation->analysis": 2,
+        "analysis->coding": 1,
+        "analysis->action": 2,
+        "coding->writing": 1,
+        "conversation->action": 1,
+        "action->writing": 1
+      }
+    },
+    "task_output": {
+      "correct": 17,
+      "by_task": {
+        "action": 2,
+        "analysis": 7,
+        "coding": 5,
+        "conversation": 0,
+        "research": 1,
+        "writing": 2
+      },
+      "confusion": {
+        "research->coding": 7,
+        "writing->coding": 5,
+        "action->coding": 5,
+        "conversation->coding": 8,
+        "coding->analysis": 2,
+        "coding->writing": 1,
+        "action->analysis": 1,
+        "analysis->coding": 1,
+        "writing->action": 1
+      }
+    },
+    "task_verbs": {
+      "correct": 23,
+      "by_task": {
+        "action": 5,
+        "analysis": 6,
+        "coding": 3,
+        "conversation": 2,
+        "research": 6,
+        "writing": 1
+      },
+      "confusion": {
+        "research->coding": 1,
+        "writing->coding": 1,
+        "conversation->research": 5,
+        "writing->research": 4,
+        "writing->action": 2,
+        "analysis->coding": 2,
+        "research->action": 1,
+        "action->coding": 2,
+        "coding->analysis": 2,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "coding->action": 2,
+        "action->research": 1
+      }
+    },
+    "task_examples": {
+      "correct": 31,
+      "by_task": {
+        "action": 4,
+        "analysis": 8,
+        "coding": 7,
+        "conversation": 4,
+        "research": 6,
+        "writing": 2
+      },
+      "confusion": {
+        "writing->coding": 1,
+        "writing->research": 4,
+        "writing->action": 1,
+        "action->coding": 3,
+        "conversation->research": 2,
+        "research->coding": 2,
+        "conversation->analysis": 1,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "action->writing": 1
+      }
+    },
+    "ensemble_all": {
+      "correct": 33,
+      "by_task": {
+        "action": 7,
+        "analysis": 7,
+        "coding": 6,
+        "conversation": 4,
+        "research": 6,
+        "writing": 3
+      },
+      "confusion": {
+        "research->coding": 1,
+        "writing->coding": 1,
+        "conversation->research": 3,
+        "writing->research": 3,
+        "writing->action": 1,
+        "research->action": 1,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "analysis->action": 1,
+        "coding->action": 1,
+        "action->research": 1
+      }
+    },
+    "ensemble_english": {
+      "correct": 34,
+      "by_task": {
+        "action": 7,
+        "analysis": 8,
+        "coding": 6,
+        "conversation": 4,
+        "research": 6,
+        "writing": 3
+      },
+      "confusion": {
+        "research->coding": 1,
+        "writing->coding": 2,
+        "conversation->research": 3,
+        "writing->research": 2,
+        "writing->action": 1,
+        "research->action": 1,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "coding->action": 1,
+        "action->research": 1
+      }
+    },
+    "ensemble_examples_base": {
+      "correct": 35,
+      "by_task": {
+        "action": 7,
+        "analysis": 8,
+        "coding": 7,
+        "conversation": 4,
+        "research": 6,
+        "writing": 3
+      },
+      "confusion": {
+        "research->coding": 2,
+        "writing->coding": 1,
+        "conversation->research": 3,
+        "writing->research": 3,
+        "writing->action": 1,
+        "coding->writing": 1,
+        "conversation->coding": 1,
+        "action->research": 1
+      }
+    },
+    "ensemble_output_base": {
+      "correct": 31,
+      "by_task": {
+        "action": 7,
+        "analysis": 7,
+        "coding": 4,
+        "conversation": 4,
+        "research": 6,
+        "writing": 3
+      },
+      "confusion": {
+        "research->coding": 1,
+        "writing->coding": 5,
+        "conversation->research": 1,
+        "conversation->coding": 3,
+        "research->action": 1,
+        "coding->analysis": 2,
+        "coding->writing": 1,
+        "analysis->action": 1,
+        "coding->action": 1,
+        "action->research": 1
+      }
+    },
+    "difficulty": {
+      "exact": 27,
+      "over": 16,
+      "under": 5
+    },
+    "difficulty_concise": {
+      "exact": 30,
+      "over": 13,
+      "under": 5
+    },
+    "tools": {
+      "exact": 31,
+      "over": 11,
+      "under": 6
+    },
+    "tools_explicit": {
+      "exact": 27,
+      "over": 17,
+      "under": 4
+    }
+  },
+  "holdout": {
+    "task": {
+      "correct": 34,
+      "by_task": {
+        "action": 7,
+        "analysis": 8,
+        "coding": 6,
+        "conversation": 3,
+        "research": 7,
+        "writing": 3
+      },
+      "confusion": {
+        "research->analysis": 1,
+        "writing->coding": 2,
+        "conversation->research": 4,
+        "coding->analysis": 1,
+        "conversation->analysis": 1,
+        "writing->action": 1,
+        "writing->research": 2,
+        "coding->research": 1,
+        "action->research": 1
+      }
+    },
+    "task_v2": {
+      "correct": 29,
+      "by_task": {
+        "action": 6,
+        "analysis": 8,
+        "coding": 2,
+        "conversation": 3,
+        "research": 4,
+        "writing": 6
+      },
+      "confusion": {
+        "research->analysis": 2,
+        "writing->action": 1,
+        "coding->action": 6,
+        "conversation->research": 1,
+        "research->writing": 1,
+        "conversation->analysis": 3,
+        "research->action": 1,
+        "action->writing": 1,
+        "action->research": 1,
+        "conversation->writing": 1,
+        "writing->research": 1
+      }
+    },
+    "task_output": {
+      "correct": 22,
+      "by_task": {
+        "action": 6,
+        "analysis": 8,
+        "coding": 5,
+        "conversation": 1,
+        "research": 0,
+        "writing": 2
+      },
+      "confusion": {
+        "research->coding": 7,
+        "writing->coding": 5,
+        "action->coding": 2,
+        "conversation->coding": 7,
+        "research->action": 1,
+        "writing->action": 1,
+        "coding->analysis": 3
+      }
+    },
+    "task_verbs": {
+      "correct": 32,
+      "by_task": {
+        "action": 8,
+        "analysis": 7,
+        "coding": 8,
+        "conversation": 1,
+        "research": 7,
+        "writing": 1
+      },
+      "confusion": {
+        "writing->action": 3,
+        "conversation->research": 6,
+        "research->action": 1,
+        "writing->research": 3,
+        "analysis->coding": 1,
+        "conversation->analysis": 1,
+        "writing->coding": 1
+      }
+    },
+    "task_examples": {
+      "correct": 24,
+      "by_task": {
+        "action": 3,
+        "analysis": 7,
+        "coding": 5,
+        "conversation": 1,
+        "research": 4,
+        "writing": 4
+      },
+      "confusion": {
+        "research->analysis": 2,
+        "action->coding": 3,
+        "coding->action": 2,
+        "conversation->research": 3,
+        "writing->action": 1,
+        "research->writing": 1,
+        "analysis->coding": 1,
+        "conversation->analysis": 3,
+        "research->conversation": 1,
+        "writing->analysis": 1,
+        "writing->research": 2,
+        "action->writing": 1,
+        "coding->analysis": 1,
+        "conversation->coding": 1,
+        "action->research": 1
+      }
+    },
+    "ensemble_all": {
+      "correct": 37,
+      "by_task": {
+        "action": 8,
+        "analysis": 8,
+        "coding": 8,
+        "conversation": 3,
+        "research": 7,
+        "writing": 3
+      },
+      "confusion": {
+        "research->analysis": 1,
+        "writing->coding": 2,
+        "conversation->research": 4,
+        "conversation->analysis": 1,
+        "writing->action": 1,
+        "writing->research": 2
+      }
+    },
+    "ensemble_english": {
+      "correct": 32,
+      "by_task": {
+        "action": 7,
+        "analysis": 7,
+        "coding": 8,
+        "conversation": 1,
+        "research": 7,
+        "writing": 2
+      },
+      "confusion": {
+        "research->analysis": 1,
+        "writing->coding": 2,
+        "conversation->research": 5,
+        "writing->action": 2,
+        "action->coding": 1,
+        "analysis->coding": 1,
+        "conversation->analysis": 1,
+        "writing->research": 2,
+        "conversation->coding": 1
+      }
+    },
+    "ensemble_examples_base": {
+      "correct": 33,
+      "by_task": {
+        "action": 5,
+        "analysis": 7,
+        "coding": 6,
+        "conversation": 4,
+        "research": 7,
+        "writing": 4
+      },
+      "confusion": {
+        "research->analysis": 1,
+        "conversation->research": 3,
+        "action->coding": 1,
+        "coding->action": 1,
+        "analysis->coding": 1,
+        "conversation->analysis": 1,
+        "writing->action": 1,
+        "writing->research": 2,
+        "writing->coding": 1,
+        "action->writing": 1,
+        "coding->research": 1,
+        "action->research": 1
+      }
+    },
+    "ensemble_output_base": {
+      "correct": 33,
+      "by_task": {
+        "action": 8,
+        "analysis": 8,
+        "coding": 6,
+        "conversation": 3,
+        "research": 5,
+        "writing": 3
+      },
+      "confusion": {
+        "research->analysis": 1,
+        "writing->coding": 2,
+        "research->action": 1,
+        "conversation->research": 3,
+        "research->coding": 1,
+        "coding->analysis": 1,
+        "conversation->analysis": 1,
+        "writing->action": 1,
+        "writing->research": 2,
+        "coding->research": 1,
+        "conversation->coding": 1
+      }
+    },
+    "difficulty": {
+      "exact": 34,
+      "over": 8,
+      "under": 6
+    },
+    "difficulty_concise": {
+      "exact": 26,
+      "over": 18,
+      "under": 4
+    },
+    "tools": {
+      "exact": 30,
+      "over": 12,
+      "under": 6
+    },
+    "tools_explicit": {
+      "exact": 29,
+      "over": 16,
+      "under": 3
+    }
+  }
+}

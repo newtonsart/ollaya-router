@@ -157,7 +157,7 @@ def recommendation(decision):
     if not decision: return None
     rec={"model":decision["model"],"effort":decision["effort"],
          "verified":decision["verified_model"],"confidence":decision["confidence"]}
-    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source","benchmark_score","benchmark_coverage","benchmark_date","benchmark_source","benchmark_metrics","effort_evidence","benchmark_source_dates","effort_coverage","quality_required","quality_basis","effective_cost_proxy","cost_basis","complexity","candidate_count","effort_metrics","effort_score","model_proxy_metrics") if k in decision})
+    rec.update({k:decision[k] for k in ("provider","billing","input_price","output_price","quota_remaining_percent","effort_source","benchmark_score","benchmark_coverage","benchmark_date","benchmark_source","benchmark_metrics","effort_evidence","benchmark_source_dates","effort_coverage","quality_required","quality_basis","effective_cost_proxy","cost_basis","complexity","candidate_count","effort_metrics","effort_score","model_proxy_metrics","quality_anchor","requirement_weights","policy") if k in decision})
     return rec
 
 def notify(session_id):
